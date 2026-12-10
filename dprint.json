@@ -1,0 +1,19 @@
+{
+  "json": {
+  },
+  "shuck": {
+  },
+  "roslyn": {
+  },
+  "csharpier": {
+  },
+  "excludes": [
+    "**/*-lock.json"
+  ],
+  "plugins": [
+    "npm:@dprint/json@0.28.3",
+    "npm:@dprint/shuck@0.4.0",
+    "npm:@dprint/roslyn@0.24.2",
+    "npm:@dprint/csharpier@0.3.2"
+  ]
+}

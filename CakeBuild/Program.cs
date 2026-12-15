@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+
 using Cake.Common;
 using Cake.Common.IO;
 using Cake.Common.Tools.DotNet;
@@ -8,8 +9,10 @@ using Cake.Common.Tools.DotNet.Publish;
 using Cake.Core;
 using Cake.Frosting;
 using Cake.Json;
+
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+
 using Vintagestory.API.Common;
 
 namespace CakeBuild;

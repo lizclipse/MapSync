@@ -19,7 +19,7 @@ public class ServerMessageHandler(
 {
     public static readonly string Name = $"MapSync_{nameof(ServerMessageHandler)}";
 
-    private const int Interval = 100;
+    private const int Interval = 200;
     private const int MaxPiecesPerBatch = 10;
     private const int MinDistanceForUpdate = 50;
 

@@ -11,7 +11,9 @@ namespace MapSync;
 
 public class ClientMapPieceUploader : IDisposable
 {
-    private const int Interval = 100;
+    public event Action<int>? PiecesSent;
+
+    private const int Interval = 200;
     private const int MaxPiecesPerBatch = 10;
 
     private readonly ICoreClientAPI _api;
@@ -46,6 +48,7 @@ public class ClientMapPieceUploader : IDisposable
 
         this._channel.SendPacket(new MapPiecesMessage { Pieces = pieces });
         this._logger.Debug("{0} Sent {1:N0} piece(s) to the server", LogPrefix, pieces.Count);
+        this.PiecesSent?.Invoke(pieces.Count);
     }
 
     public void Dispose()

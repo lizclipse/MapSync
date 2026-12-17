@@ -10,16 +10,16 @@ namespace MapSync;
 
 public class MapSyncServerModSystem : ModSystem
 {
+    public override bool ShouldLoad(EnumAppSide side) => side == EnumAppSide.Server;
+    public override double ExecuteOrder() => 1;
+
     private ServerMessageHandler _msgHandler = null!;
 
     private ILogger Logger => this.Mod.Logger;
 
-    public override bool ShouldLoad(EnumAppSide side) => side == EnumAppSide.Server;
-    public override double ExecuteOrder() => 1;
-
     public override void StartServerSide(ICoreServerAPI api)
     {
-        var channel = api.Network.GetChannel(Constants.CHANNEL);
+        var channel = api.Network.GetChannel(Constants.Channel);
 
         var mapDb = new ServerMapDb(this.Logger);
         string? error = null;

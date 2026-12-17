@@ -2,5 +2,7 @@ namespace MapSync;
 
 public static class Constants
 {
-    public static readonly string CHANNEL = "mapsync";
+    public static readonly string Channel = "mapsync";
+    public static readonly string Domain = "mapsync";
+    public static readonly string AssetsTextures = "textures";
 }

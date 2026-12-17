@@ -16,6 +16,9 @@ namespace MapSync;
 
 public class MapSyncClientModSystem : ModSystem
 {
+    public override bool ShouldLoad(EnumAppSide side) => side == EnumAppSide.Client;
+    public override double ExecuteOrder() => 1;
+
     private static readonly int ReconciliationInterval = 600_000; // in millis
 
     private ICoreClientAPI _api = null!;
@@ -26,24 +29,25 @@ public class MapSyncClientModSystem : ModSystem
     private DateTimeOffset _lastReconciliation;
     private Harmony? _harmony;
     private readonly ConditionalWeakTable<MapPieces, object> _receivedPieces = [];
+    private StatusHudElement? _statusHud;
 
     private string ModId => this.Mod.Info.ModID;
     private ILogger Logger => this.Mod.Logger;
 
-    public override bool ShouldLoad(EnumAppSide side) => side == EnumAppSide.Client;
-    public override double ExecuteOrder() => 1;
-
     public override void StartClientSide(ICoreClientAPI api)
     {
         this._api = api;
-        this._channel = api.Network.GetChannel(Constants.CHANNEL)
-            .SetMessageHandler<MapPiecesMessage>(this.onMapPiecesMsg)
+        this._channel = api.Network.GetChannel(Constants.Channel)
+            // These defers are an attempt to ensure that all DB operations exclusively happen on the
+            // main thread (since we are using the internal game conn for it)
+            .SetMessageHandler<MapPiecesMessage>(
+                m => api.Event.EnqueueMainThreadTask(() => this.onMapPiecesMsg(m), "MapSync_PieceSelection")
+            )
             .SetMessageHandler<PieceSelectionMessage>(
-                // This is an attempt to ensure that all DB operations exclusively happen on the
-                // main thread (since we are using the internal game conn for it)
                 m => api.Event.EnqueueMainThreadTask(() => this.onPieceSelectionMsg(m), "MapSync_PieceSelection")
             );
         this._pieceUploader = new(api, this._channel, this.Logger);
+        this._pieceUploader.PiecesSent += this.onPiecesSent;
 
         if (!Harmony.HasAnyPatches(this.ModId))
         {
@@ -58,6 +62,15 @@ public class MapSyncClientModSystem : ModSystem
         // Defer extracting the underlying map DB and initial reconciliation until the game has
         // fully started and loaded everything.
         api.Event.RegisterCallback(this.onFirstTick, 1);
+
+        try
+        {
+            this._statusHud = new(this._api, this.Logger, this.ModId);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.Error("Failed to load status HUD textures: {0}", ex);
+        }
     }
 
     public void SendPieces(MapPieces pieces)
@@ -144,8 +157,12 @@ public class MapSyncClientModSystem : ModSystem
         // holding any refs to it and allowing the GC to work like normal.
         this._receivedPieces.Add(pieces, new());
         this._mapDb.Underlying.SetMapPieces(pieces);
+        this._statusHud?.OnActivity();
         this.Logger.Debug("Saved {0:N0} piece(s) to local map DB", pieces.Count);
     }
+
+    private void onPiecesSent(int count)
+        => this._statusHud?.OnActivity();
 
     private void onPieceSelectionMsg(PieceSelectionMessage pieceSelectionMsg)
     {
@@ -207,6 +224,8 @@ public class MapSyncClientModSystem : ModSystem
 
     public override void Dispose()
     {
+        this._statusHud?.Dispose();
+        this._statusHud = null;
         if (this._reconciliationTimer is long id)
         {
             this._api.Event.UnregisterGameTickListener(id);

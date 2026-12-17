@@ -1,0 +1,115 @@
+using Cairo;
+
+using Vintagestory.API.Client;
+using Vintagestory.API.Common;
+using Vintagestory.API.Config;
+
+namespace MapSync;
+
+public class StatusHudElement : HudElement
+{
+    public override bool Focusable => false;
+    public override double DrawOrder => 0.2;
+    public override double InputOrder => 2;
+
+    private const float DebounceTime = 5_000; // in millis
+
+    private readonly ILogger _logger;
+    private readonly string _modId;
+    private readonly BitmapRef _syncingImg;
+    private readonly long _listenerId;
+    private float? _waitTime = null;
+
+    public StatusHudElement(ICoreClientAPI capi, ILogger logger, string modId) : base(capi)
+    {
+        this._logger = logger;
+        this._modId = modId;
+        this._syncingImg = capi.Assets.Get(SyncingAssetLoc).ToBitmap(capi);
+        this._listenerId = capi.Event.RegisterGameTickListener(this.onTick, 100);
+        this.compose();
+    }
+
+    public void OnActivity()
+    {
+        this._waitTime = 0;
+        this.TryOpen();
+    }
+
+    public override void OnGuiOpened()
+    {
+        this._logger.Debug("Status HUD shown");
+    }
+
+    public override void OnGuiClosed()
+    {
+        this._logger.Debug("Status HUD hidden");
+    }
+
+    private void onTick(float dt)
+    {
+        if (this._waitTime is null) return;
+
+        this._waitTime += dt;
+        if (this._waitTime >= DebounceTime)
+        {
+            this.TryClose();
+            this._waitTime = null;
+        }
+    }
+
+    private void compose()
+    {
+        var dialogBounds = ElementStdBounds.AutosizedMainDialog
+            .WithAlignment(this.getMinimapPosition(out double offsetX, out double offsetY))
+            .WithFixedAlignmentOffset(offsetX, offsetY);
+
+        var bgBounds = ElementStdBounds.DialogBackground()
+            .WithFixedPadding(2);
+
+        var iconBounds = ElementBounds.FixedSize(EnumDialogArea.CenterMiddle, 20, 20);
+        bgBounds.WithChild(iconBounds);
+
+        this.SingleComposer = this.capi.Gui.CreateCompo("MapSync Status", dialogBounds)
+            .AddShadedDialogBG(bgBounds, withTitleBar: false, strokeWidth: 0)
+            .AddStaticCustomDraw(iconBounds, this.onSyncingImageDraw)
+            .AddHoverText(
+                Lang.Get($"{this._modId}:status_hud_syncing_hover"),
+                CairoFont.WhiteDetailText(), 160, iconBounds.FlatCopy()
+            )
+            .Compose();
+    }
+
+    private void onSyncingImageDraw(Context ctx, ImageSurface surface, ElementBounds bounds)
+        => surface.Image(
+            this._syncingImg,
+            (int)bounds.drawX, (int)bounds.drawY, (int)bounds.InnerWidth, (int)bounds.InnerHeight
+        );
+
+    // Shamelessly nabbed from
+    // https://github.com/anegostudios/vsessentialsmod/blob/81c063ad7237bf743cd816451a5473061cbc09d8/Systems/WorldMap/GuiDialogWorldMap.cs#L431-L445
+    private EnumDialogArea getMinimapPosition(out double offsetX, out double offsetY)
+    {
+        EnumDialogArea position;
+        offsetX = GuiStyle.DialogToScreenPadding;
+        offsetY = GuiStyle.DialogToScreenPadding;
+        switch (this.capi.Settings.Int["minimapHudPosition"])
+        {
+            case 1: position = EnumDialogArea.LeftTop; break;
+            case 2: position = EnumDialogArea.LeftBottom; offsetY = -offsetY; break;
+            case 3: position = EnumDialogArea.RightBottom; offsetX = -offsetX; offsetY = -offsetY; break;
+            default: position = EnumDialogArea.RightTop; offsetX = -offsetX; break;
+        }
+
+        return position;
+    }
+
+    public override void Dispose()
+    {
+        this.capi.Event.UnregisterGameTickListener(this._listenerId);
+        base.Dispose();
+    }
+
+    private static readonly AssetLocation SyncingAssetLoc = new(
+        Constants.Domain, $"{Constants.AssetsTextures}/arrows-rotate-solid.png"
+    );
+}

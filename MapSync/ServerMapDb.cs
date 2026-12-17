@@ -15,12 +15,12 @@ namespace MapSync;
 
 public class ServerMapDb(ILogger logger) : SQLiteDBConnection(logger)
 {
+    public override string DBTypeCode => "server worldmap database";
+
     private SqliteCommand _cmdListPositions = null!;
     private SqliteCommand _cmdListPositionsSince = null!;
     private SqliteCommand _cmdGetPiece = null!;
     private SqliteCommand _cmdUpsert = null!;
-
-    public override string DBTypeCode => "server worldmap database";
 
     public override void OnOpened()
     {

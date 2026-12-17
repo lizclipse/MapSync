@@ -13,7 +13,7 @@ public class ClientMapPieceUploader : IDisposable
 {
     public event Action<int>? PiecesSent;
 
-    private const int Interval = 200;
+    private const int Interval = 100;
     private const int MaxPiecesPerBatch = 10;
 
     private readonly ICoreClientAPI _api;

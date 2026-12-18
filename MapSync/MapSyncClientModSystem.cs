@@ -38,14 +38,8 @@ public class MapSyncClientModSystem : ModSystem
     {
         this._api = api;
         this._channel = api.Network.GetChannel(Constants.Channel)
-            // These defers are an attempt to ensure that all DB operations exclusively happen on the
-            // main thread (since we are using the internal game conn for it)
-            .SetMessageHandler<MapPiecesMessage>(
-                m => api.Event.EnqueueMainThreadTask(() => this.onMapPiecesMsg(m), "MapSync_PieceSelection")
-            )
-            .SetMessageHandler<PieceSelectionMessage>(
-                m => api.Event.EnqueueMainThreadTask(() => this.onPieceSelectionMsg(m), "MapSync_PieceSelection")
-            );
+            .SetMessageHandler<MapPiecesMessage>(this.onMapPiecesMsg)
+            .SetMessageHandler<PieceSelectionMessage>(this.onPieceSelectionMsg);
         this._pieceUploader = new(api, this._channel, this.Logger);
         this._pieceUploader.PiecesSent += this.onPiecesSent;
 

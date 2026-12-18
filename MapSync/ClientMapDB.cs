@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Security.Cryptography;
 
+using MapSync.Patches;
+
 using Microsoft.Data.Sqlite;
 
 using Vintagestory.GameContent;
@@ -60,6 +62,7 @@ public class ClientMapDb : IDisposable
 
     public HashSet<ulong> ListMapPiecePositions()
     {
+        using var _ = MapDbThreadLockPatch.ThreadLock.EnterScope();
         var pos = new HashSet<ulong>();
 
         using var reader = this._cmdListPositions.ExecuteReader();
@@ -74,25 +77,32 @@ public class ClientMapDb : IDisposable
 
     public byte[]? GetMapPieceHash(ulong position)
     {
-        this._cmdGetPiece.Parameters[ParamPosition].Value = position;
-        using var reader = this._cmdGetPiece.ExecuteReader();
-        return reader.Read()
-            ? MD5.HashData(reader.GetFieldValue<byte[]>(ColumnData))
-            : null;
+        using var _ = MapDbThreadLockPatch.ThreadLock.EnterScope();
+        return this.getMapPieceHash(position);
     }
 
     public Dictionary<ulong, byte[]> GetMapPieceHashes(IEnumerable<ulong> positions)
     {
+        using var _ = MapDbThreadLockPatch.ThreadLock.EnterScope();
         var hashes = new Dictionary<ulong, byte[]>();
         if (positions is ICollection<ulong> poss) hashes.EnsureCapacity(poss.Count);
 
         foreach (var pos in positions)
         {
-            var hash = this.GetMapPieceHash(pos);
+            var hash = this.getMapPieceHash(pos);
             if (hash is not null) hashes.Add(pos, hash);
         }
 
         return hashes;
+    }
+
+    private byte[]? getMapPieceHash(ulong position)
+    {
+        this._cmdGetPiece.Parameters[ParamPosition].Value = position;
+        using var reader = this._cmdGetPiece.ExecuteReader();
+        return reader.Read()
+            ? MD5.HashData(reader.GetFieldValue<byte[]>(ColumnData))
+            : null;
     }
 
     public void Dispose()

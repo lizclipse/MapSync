@@ -19,7 +19,7 @@ public class MapSyncClientModSystem : ModSystem
     public override bool ShouldLoad(EnumAppSide side) => side == EnumAppSide.Client;
     public override double ExecuteOrder() => 1;
 
-    private static readonly int ReconciliationInterval = 600_000; // in millis
+    private static readonly int ReconciliationIntervalMs = 600_000; // in millis
 
     private ICoreClientAPI _api = null!;
     private IClientNetworkChannel _channel = null!;
@@ -56,7 +56,7 @@ public class MapSyncClientModSystem : ModSystem
             this._harmony.PatchAll();
         }
 
-        this._reconciliationTimer = api.Event.RegisterGameTickListener(this.onReconcile, ReconciliationInterval);
+        this._reconciliationTimer = api.Event.RegisterGameTickListener(this.onReconcile, ReconciliationIntervalMs);
         MapDbSetMapPiecesPatch.MethodCalled += this.onPiecesSaved;
 
         // Defer extracting the underlying map DB and initial reconciliation until the game has

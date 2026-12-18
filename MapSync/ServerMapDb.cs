@@ -149,13 +149,19 @@ public class ServerMapDb(ILogger logger) : SQLiteDBConnection(logger)
         => this.GetMapPieces(positions.Select(p => p.ToChunkIndex()));
 
     public MapPieces GetMapPieces(IEnumerable<ulong> positions)
+        => this.getMapPieces(positions.Select(pos => KeyValuePair.Create<ulong, byte[]?>(pos, null)));
+
+    public MapPieces GetMapPieces(IEnumerable<KeyValuePair<ulong, byte[]>> refreshPositions)
+        => this.getMapPieces(refreshPositions.Cast<KeyValuePair<ulong, byte[]?>>());
+
+    private MapPieces getMapPieces(IEnumerable<KeyValuePair<ulong, byte[]?>> positions)
     {
         var pieces = new MapPieces();
         if (positions is ICollection<ulong> poss) pieces.EnsureCapacity(poss.Count);
 
-        foreach (var pos in positions)
+        foreach (var (pos, hash) in positions)
         {
-            var piece = this.GetMapPiece(pos);
+            var piece = this.GetMapPiece(pos, hash);
             if (piece is not null) pieces.Add(pos.ToFastVec2i(), piece);
         }
 

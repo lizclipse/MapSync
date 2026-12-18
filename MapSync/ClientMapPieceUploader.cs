@@ -13,8 +13,8 @@ public class ClientMapPieceUploader : IDisposable
 {
     public event Action<int>? PiecesSent;
 
-    private const int Interval = 100;
-    private const int MaxPiecesPerBatch = 10;
+    private const int IntervalMs = 100;
+    private const int MaxPiecesPerBatch = 20;
 
     private readonly ICoreClientAPI _api;
     private readonly IClientNetworkChannel _channel;
@@ -31,7 +31,7 @@ public class ClientMapPieceUploader : IDisposable
         this._api = api;
         this._channel = channel;
         this._logger = logger;
-        this._listenerId = api.Event.RegisterGameTickListener(this.onTick, Interval);
+        this._listenerId = api.Event.RegisterGameTickListener(this.onTick, IntervalMs);
     }
 
     public void Enqueue(MapPieces pieces)

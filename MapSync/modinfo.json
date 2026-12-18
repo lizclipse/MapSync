@@ -6,8 +6,8 @@
   "authors": [
     "lizclipse"
   ],
-  "description": "To be added",
-  "version": "0.1.0",
+  "description": "Syncs the world map between players on a server.",
+  "version": "0.2.0",
   "dependencies": {
     "game": "1.22.7"
   }

@@ -91,7 +91,7 @@ public class StatusHudElement : HudElement
     {
         EnumDialogArea position;
         offsetX = GuiStyle.DialogToScreenPadding;
-        offsetY = GuiStyle.DialogToScreenPadding;
+        offsetY = GuiStyle.DialogToScreenPadding + 180;
         switch (this.capi.Settings.Int["minimapHudPosition"])
         {
             case 1: position = EnumDialogArea.LeftTop; break;

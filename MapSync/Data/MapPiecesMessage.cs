@@ -2,8 +2,9 @@ using ProtoBuf;
 
 namespace MapSync.Data;
 
-[ProtoContract(ImplicitFields = ImplicitFields.AllPublic)]
+[ProtoContract]
 public class MapPiecesMessage
 {
+    [ProtoMember(1)]
     public MapPieces Pieces { get; set; } = [];
 }

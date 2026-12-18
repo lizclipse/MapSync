@@ -11,7 +11,7 @@ namespace MapSync;
 
 public class ClientMapPieceUploader : IDisposable
 {
-    public event Action<int>? PiecesSent;
+    public event Action<HashSet<ulong>>? PiecesSent;
 
     private const int IntervalMs = 100;
     private const int MaxPiecesPerBatch = 20;
@@ -47,8 +47,7 @@ public class ClientMapPieceUploader : IDisposable
         if (!this._batches.TryDequeue(out var pieces)) return;
 
         this._channel.SendPacket(new MapPiecesMessage { Pieces = pieces });
-        this._logger.Debug("{0} Sent {1:N0} piece(s) to the server", LogPrefix, pieces.Count);
-        this.PiecesSent?.Invoke(pieces.Count);
+        this.PiecesSent?.Invoke(pieces.Select(p => p.Key.ToChunkIndex()).ToHashSet());
     }
 
     public void Dispose()

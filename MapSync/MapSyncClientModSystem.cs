@@ -81,7 +81,7 @@ public class MapSyncClientModSystem : ModSystem
 
     public void RequestPieces(
         IEnumerable<ulong>? positions = null,
-        IDictionary<ulong, byte[]>? refreshPositions = null
+        IEnumerable<KeyValuePair<ulong, byte[]>>? refreshPositions = null
     )
         => this._channel.SendPacket(new PieceSelectionMessage
         {
@@ -161,7 +161,7 @@ public class MapSyncClientModSystem : ModSystem
         this.Logger.Debug("Saved {0:N0} piece(s) to local map DB", pieces.Count);
     }
 
-    private void onPiecesSent(int count)
+    private void onPiecesSent(HashSet<ulong> positions)
         => this._statusHud?.OnActivity();
 
     private void onPieceSelectionMsg(PieceSelectionMessage pieceSelectionMsg)
@@ -192,11 +192,26 @@ public class MapSyncClientModSystem : ModSystem
 
         if (newPieces.Count > 0 || existingHashes.Count > 0)
         {
-            this.RequestPieces(
-                positions: newPieces,
-                refreshPositions: existingHashes
-            );
-            this.Logger.VerboseDebug(
+            // This prevents any single message from being too large, which the server seems to
+            // dislike I think.
+            // The refresh prop is more important here since the hashes will add to the message
+            // size quite considerably compared.
+            if (newPieces.Count > 0)
+            {
+                foreach (var batch in newPieces.Chunk(15_000))
+                {
+                    this.RequestPieces(positions: batch);
+                }
+            }
+            if (existingHashes.Count > 0)
+            {
+                foreach (var batch in existingHashes.Chunk(5_000))
+                {
+                    this.RequestPieces(refreshPositions: batch);
+                }
+            }
+
+            this.Logger.Debug(
                 "Requesting {0:N0} new piece(s) and {1:N0} (possibly) updated piece(s)",
                 newPieces.Count, existingHashes.Count
             );

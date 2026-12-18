@@ -4,12 +4,13 @@ using ProtoBuf;
 
 namespace MapSync.Data;
 
-[ProtoContract(ImplicitFields = ImplicitFields.AllPublic)]
+[ProtoContract]
 public class PieceSelectionMessage
 {
     /// <summary>
     /// A set of positions to retrieve from the server.
     /// </summary>
+    [ProtoMember(1)]
     public HashSet<ulong>? Positions { get; set; }
     /// <summary>
     /// A map of positions -> hash (MD5) to refresh.
@@ -24,6 +25,8 @@ public class PieceSelectionMessage
     ///
     /// This is used in the reconciliation phase to ensure that the client hasnt missed any pieces.
     /// </remarks>
+    [ProtoMember(2)]
     public Dictionary<ulong, byte[]>? RefreshPositions { get; set; }
+    [ProtoMember(3)]
     public bool Complete { get; set; } = false;
 }

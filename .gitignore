@@ -8,6 +8,8 @@
 ## Get latest from https://github.com/github/gitignore/blob/main/VisualStudio.gitignore
 
 .DS_Store
+.notes.md
+.ignore/
 
 # User-specific files
 *.rsuser

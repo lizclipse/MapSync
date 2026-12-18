@@ -25,7 +25,7 @@ public class MapSyncClientModSystem : ModSystem
     private IClientNetworkChannel _channel = null!;
     private ClientMapPieceUploader? _pieceUploader;
     private ClientMapDb? _mapDb;
-    private long? _reconciliationTimer = null;
+    private GameTimer? _reconciliationTimer;
     private DateTimeOffset _lastReconciliation;
     private Harmony? _harmony;
     private readonly ConditionalWeakTable<MapPieces, object> _receivedPieces = [];
@@ -50,7 +50,8 @@ public class MapSyncClientModSystem : ModSystem
             this._harmony.PatchAll();
         }
 
-        this._reconciliationTimer = api.Event.RegisterGameTickListener(this.onReconcile, ReconciliationIntervalMs);
+        this._reconciliationTimer = new(api) { Interval = ReconciliationIntervalMs, Repeat = true };
+        this._reconciliationTimer.Elapsed += this.onReconcile;
         MapDbSetMapPiecesPatch.MethodCalled += this.onPiecesSaved;
 
         // Defer extracting the underlying map DB and initial reconciliation until the game has
@@ -113,10 +114,11 @@ public class MapSyncClientModSystem : ModSystem
 
         this.RequestSelection();
         this._lastReconciliation = DateTimeOffset.Now;
+        this._reconciliationTimer?.Start();
         this.Logger.Notification("Requested full map DB update");
     }
 
-    private void onReconcile(float dt)
+    private void onReconcile()
     {
         this.RequestSelection(this._lastReconciliation.ToUnixTimeSeconds());
         this.Logger.Debug("Requested new map pieces since {0}", this._lastReconciliation.TimeOfDay);
@@ -233,14 +235,11 @@ public class MapSyncClientModSystem : ModSystem
 
     public override void Dispose()
     {
+        MapDbSetMapPiecesPatch.MethodCalled -= this.onPiecesSaved;
         this._statusHud?.Dispose();
         this._statusHud = null;
-        if (this._reconciliationTimer is long id)
-        {
-            this._api.Event.UnregisterGameTickListener(id);
-            this._reconciliationTimer = null;
-        }
-        MapDbSetMapPiecesPatch.MethodCalled -= this.onPiecesSaved;
+        this._reconciliationTimer?.Dispose();
+        this._reconciliationTimer = null;
         this._harmony?.UnpatchAll();
         this._harmony = null;
         this._mapDb?.Dispose();

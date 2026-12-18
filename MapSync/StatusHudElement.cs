@@ -12,50 +12,43 @@ public class StatusHudElement : HudElement
     public override double DrawOrder => 0.2;
     public override double InputOrder => 2;
 
-    private const float DebounceTime = 5_000; // in millis
+    private const int DebounceTimeMs = 5_000;
 
     private readonly ILogger _logger;
     private readonly string _modId;
     private readonly BitmapRef _syncingImg;
-    private readonly long _listenerId;
-    private float? _waitTime = null;
+    private readonly GameTimer _debounceTimer;
+
+    private static readonly string SettingsMinimapPositionKey = "minimapHudPosition";
 
     public StatusHudElement(ICoreClientAPI capi, ILogger logger, string modId) : base(capi)
     {
         this._logger = logger;
         this._modId = modId;
         this._syncingImg = capi.Assets.Get(SyncingAssetLoc).ToBitmap(capi);
-        this._listenerId = capi.Event.RegisterGameTickListener(this.onTick, 100);
+        this._debounceTimer = new(capi) { Interval = DebounceTimeMs };
+        this._debounceTimer.Elapsed += this.onDebounceElapsed;
         this.compose();
+        capi.Settings.AddWatcher<int>(SettingsMinimapPositionKey, this.onSettingsChange);
     }
 
     public void OnActivity()
     {
-        this._waitTime = 0;
+        this._debounceTimer.Restart();
         this.TryOpen();
     }
 
     public override void OnGuiOpened()
-    {
-        this._logger.Debug("Status HUD shown");
-    }
+        => this._logger.Debug("Status HUD shown");
 
     public override void OnGuiClosed()
-    {
-        this._logger.Debug("Status HUD hidden");
-    }
+        => this._logger.Debug("Status HUD hidden");
 
-    private void onTick(float dt)
-    {
-        if (this._waitTime is null) return;
+    private void onDebounceElapsed()
+        => this.TryClose();
 
-        this._waitTime += dt;
-        if (this._waitTime >= DebounceTime)
-        {
-            this.TryClose();
-            this._waitTime = null;
-        }
-    }
+    private void onSettingsChange(int minimapPosition)
+        => this.compose();
 
     private void compose()
     {
@@ -91,8 +84,8 @@ public class StatusHudElement : HudElement
     {
         EnumDialogArea position;
         offsetX = GuiStyle.DialogToScreenPadding;
-        offsetY = GuiStyle.DialogToScreenPadding + 180;
-        switch (this.capi.Settings.Int["minimapHudPosition"])
+        offsetY = GuiStyle.DialogToScreenPadding + 230;
+        switch (this.capi.Settings.Int[SettingsMinimapPositionKey])
         {
             case 1: position = EnumDialogArea.LeftTop; break;
             case 2: position = EnumDialogArea.LeftBottom; offsetY = -offsetY; break;
@@ -105,7 +98,8 @@ public class StatusHudElement : HudElement
 
     public override void Dispose()
     {
-        this.capi.Event.UnregisterGameTickListener(this._listenerId);
+        this._syncingImg.Dispose();
+        this._debounceTimer.Dispose();
         base.Dispose();
     }
 

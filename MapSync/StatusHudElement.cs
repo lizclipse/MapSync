@@ -74,7 +74,7 @@ public class StatusHudElement : HudElement
             .AddStaticCustomDraw(iconBounds, this.onSyncingImageDraw)
             .AddHoverText(
                 Lang.Get($"{this._modId}:status_hud_syncing_hover"),
-                CairoFont.WhiteDetailText(), 160, iconBounds.FlatCopy()
+                CairoFont.WhiteDetailText(), 200, iconBounds.FlatCopy()
             )
             .Compose();
     }

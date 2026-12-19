@@ -48,7 +48,7 @@ public class ServerMapDb(ILogger logger) : SQLiteDBConnection(logger)
                 { ParamLastUpdated, SqliteType.Integer, 8 },
             }
         };
-        this._cmdListPositions.Prepare();
+        this._cmdListPositionsSince.Prepare();
 
         this._cmdGetPiece = new()
         {
@@ -64,7 +64,8 @@ public class ServerMapDb(ILogger logger) : SQLiteDBConnection(logger)
                 { ParamHash, SqliteType.Blob, 16 },
             }
         };
-        this._cmdListPositions.Prepare();
+        this._cmdGetPiece.Parameters[ParamHash].IsNullable = true;
+        this._cmdGetPiece.Prepare();
 
         this._cmdUpsert = new()
         {
@@ -137,7 +138,7 @@ public class ServerMapDb(ILogger logger) : SQLiteDBConnection(logger)
     public MapPieceDB? GetMapPiece(ulong position, byte[]? hash = null)
     {
         this._cmdGetPiece.Parameters[ParamPosition].Value = position;
-        this._cmdGetPiece.Parameters[ParamHash].Value = hash;
+        this._cmdGetPiece.Parameters[ParamHash].Value = hash ?? (object)DBNull.Value;
 
         using var reader = this._cmdGetPiece.ExecuteReader();
         return reader.Read()

@@ -14,7 +14,7 @@ public class ClientMapPieceUploader : IDisposable
     public event Action<HashSet<ulong>>? PiecesSent;
 
     private const int IntervalMs = 100;
-    private const int MaxPiecesPerBatch = 20;
+    private const int MaxPiecesPerBatch = 10;
 
     private readonly ICoreClientAPI _api;
     private readonly IClientNetworkChannel _channel;

@@ -113,8 +113,7 @@ public class ServerMessageHandler(
         if (positions.Count == 0)
         {
             this._logger.VerboseDebug(
-                "{0} Requested selection from {1} was empty, skipping",
-                LogPrefix, player.PlayerName
+                $"{LogPrefix} Requested selection from {player.PlayerName} was empty, skipping"
             );
             return;
         }
@@ -124,8 +123,7 @@ public class ServerMessageHandler(
             player
         );
         this._logger.VerboseDebug(
-            "{0} Sending {1} a selection of {2:N0} positions",
-            LogPrefix, player.PlayerName, positions.Count
+            $"{LogPrefix} Sending {player.PlayerName} a selection of {positions.Count:N0} positions"
         );
     }
 
@@ -172,11 +170,7 @@ public class ServerMessageHandler(
     {
         this._mapDb.Dispose();
         this._logger.Debug(
-            "{0} Sent {1:N0} and received {2:N0} piece(s) from {3:N0} player(s)",
-            LogPrefix,
-            this._stats.Sum(s => s.Value.SentPieces),
-            this._stats.Sum(s => s.Value.ReceivedPieces),
-            this._stats.Count
+            $"{LogPrefix} Sent {this._stats.Sum(s => s.Value.SentPieces):N0} and received {this._stats.Sum(s => s.Value.ReceivedPieces):N0} piece(s) from {this._stats.Count:N0} player(s)"
         );
     }
 

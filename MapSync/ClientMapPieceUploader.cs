@@ -19,6 +19,7 @@ public class ClientMapPieceUploader : IDisposable
     private readonly ICoreClientAPI _api;
     private readonly IClientNetworkChannel _channel;
     private readonly ILogger _logger;
+    private long _sentPieces = 0;
     private readonly long _listenerId;
     private readonly Queue<MapPieces> _batches = new();
 
@@ -47,12 +48,14 @@ public class ClientMapPieceUploader : IDisposable
         if (!this._batches.TryDequeue(out var pieces)) return;
 
         this._channel.SendPacket(new MapPiecesMessage { Pieces = pieces });
+        this._sentPieces++;
         this.PiecesSent?.Invoke(pieces.Select(p => p.Key.ToChunkIndex()).ToHashSet());
     }
 
     public void Dispose()
     {
         this._api.Event.UnregisterGameTickListener(this._listenerId);
+        this._logger.Debug($"{LogPrefix} Sent {this._sentPieces:N0} piece(s) to the server");
     }
 
     private static readonly string LogPrefix = $"[{nameof(ClientMapPieceUploader)}]";

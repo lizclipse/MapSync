@@ -64,7 +64,7 @@ public class MapSyncClientModSystem : ModSystem
         }
         catch (Exception ex)
         {
-            this.Logger.Error("Failed to load status HUD textures: {0}", ex);
+            this.Logger.Error($"Failed to load status HUD textures: {ex}");
         }
     }
 
@@ -104,12 +104,12 @@ public class MapSyncClientModSystem : ModSystem
             }
             catch (MissingFieldException ex)
             {
-                this.Logger.Error("Failed to retrieve map DB: {0}", ex);
+                this.Logger.Error($"Failed to retrieve map DB: {ex}");
             }
         }
         else
         {
-            this.Logger.Error("Unable to find {0} in {1}", nameof(ChunkMapLayer), nameof(WorldMapManager));
+            this.Logger.Error($"Unable to find {nameof(ChunkMapLayer)} in {nameof(WorldMapManager)}");
         }
 
         this.RequestSelection();
@@ -121,7 +121,7 @@ public class MapSyncClientModSystem : ModSystem
     private void onReconcile()
     {
         this.RequestSelection(this._lastReconciliation.ToUnixTimeSeconds());
-        this.Logger.Debug("Requested new map pieces since {0}", this._lastReconciliation.TimeOfDay);
+        this.Logger.Debug($"Requested new map pieces since {this._lastReconciliation.TimeOfDay}");
         this._lastReconciliation = DateTimeOffset.Now;
     }
 
@@ -134,7 +134,7 @@ public class MapSyncClientModSystem : ModSystem
         }
 
         this.SendPieces(pieces);
-        this.Logger.Debug("Detected {0:N0} new piece(s) being saved, forwarded to server", pieces.Count);
+        this.Logger.Debug($"Detected {pieces.Count:N0} new piece(s) being saved, forwarded to server");
     }
 
     private void onMapPiecesMsg(MapPiecesMessage mapPiecesMsg)
@@ -154,7 +154,7 @@ public class MapSyncClientModSystem : ModSystem
         this._receivedPieces.Add(pieces, new());
         this._mapDb.Underlying.SetMapPieces(pieces);
         this._statusHud?.OnActivity();
-        this.Logger.Debug("Saved {0:N0} piece(s) to local map DB", pieces.Count);
+        this.Logger.Debug($"Saved {pieces.Count:N0} piece(s) to local map DB");
     }
 
     private void onPiecesSent(HashSet<ulong> positions)
@@ -208,8 +208,7 @@ public class MapSyncClientModSystem : ModSystem
             }
 
             this.Logger.Debug(
-                "Requesting {0:N0} new piece(s) and {1:N0} (possibly) updated piece(s)",
-                newPieces.Count, existingHashes.Count
+                $"Requesting {newPieces.Count:N0} new piece(s) and {existingHashes.Count:N0} (possibly) updated piece(s)"
             );
         }
         else
@@ -229,7 +228,7 @@ public class MapSyncClientModSystem : ModSystem
                 .Where(p => p.Value is not null)
                 .ToDictionary();
             this._pieceUploader.Enqueue(mapPieces);
-            this.Logger.Debug("Sending {0:N0} local-only piece(s) to the server", mapPieces.Count);
+            this.Logger.Debug($"Sending {mapPieces.Count:N0} local-only piece(s) to the server");
         }
     }
 

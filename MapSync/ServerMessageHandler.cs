@@ -22,7 +22,6 @@ public class ServerMessageHandler(
     private const int IntervalMs = 100;
     private const int MaxPiecesPerSend = 10;
     private const int MaxPiecesPerSave = 100;
-    private const int MinDistanceForUpdate = 50;
     private const int StatsIntervalMs = 600_000;
 
     private readonly ICoreServerAPI _api = api;
@@ -100,8 +99,7 @@ public class ServerMessageHandler(
 
         foreach (var target in this._api.Server.Players.Where(p =>
             p.ConnectionState == EnumClientState.Playing &&
-            p.PlayerUID != player.PlayerUID &&
-            p.Entity.Pos.HorDistanceTo(player.Entity.Pos) > MinDistanceForUpdate))
+            p.PlayerUID != player.PlayerUID))
         {
             this.queueSend(changed, target.PlayerUID);
         }

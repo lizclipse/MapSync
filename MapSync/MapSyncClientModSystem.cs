@@ -28,6 +28,7 @@ public class MapSyncClientModSystem : ModSystem
     private GameTimer? _reconciliationTimer;
     private DateTimeOffset _lastReconciliation;
     private Harmony? _harmony;
+    private Integrations.FastMap? _intgFastMap;
     private readonly ConditionalWeakTable<MapPieces, object> _receivedPieces = [];
     private StatusHudElement? _statusHud;
 
@@ -53,6 +54,9 @@ public class MapSyncClientModSystem : ModSystem
         this._reconciliationTimer = new(api) { Interval = ReconciliationIntervalMs, Repeat = true };
         this._reconciliationTimer.Elapsed += this.onReconcile;
         MapDbSetMapPiecesPatch.MethodCalled += this.onPiecesSaved;
+
+        this._intgFastMap = Integrations.FastMap.GetSystem(api);
+        if (this._intgFastMap is not null) this.Logger.Notification("FastMap integration active");
 
         // Defer extracting the underlying map DB and initial reconciliation until the game has
         // fully started and loaded everything.
@@ -94,22 +98,26 @@ public class MapSyncClientModSystem : ModSystem
 
     private void onFirstTick(float dt)
     {
-        var worldMapManager = this._api.ModLoader.GetModSystem<WorldMapManager>();
-        var chunkMapLayer = worldMapManager?.MapLayers.OfType<ChunkMapLayer>().FirstOrDefault();
-        if (chunkMapLayer is not null)
+        MapDB? mapDb;
+        if ((mapDb = Integrations.FastMap.GetMapDb(this._api)) is not null)
+            this.Logger.Notification("Loaded map DB from Fast Map terrain layer");
+        if (mapDb is null && (mapDb = ClientMapDb.GetMapDb(this._api)) is not null)
+            this.Logger.Notification("Loaded map DB from vanilla terrain layer");
+
+        if (mapDb is not null)
         {
             try
             {
-                this._mapDb = new ClientMapDb(chunkMapLayer);
+                this._mapDb = new ClientMapDb(mapDb);
             }
             catch (MissingFieldException ex)
             {
-                this.Logger.Error($"Failed to retrieve map DB: {ex}");
+                this.Logger.Error($"MapDB internals have changed: {ex}");
             }
         }
         else
         {
-            this.Logger.Error($"Unable to find {nameof(ChunkMapLayer)} in {nameof(WorldMapManager)}");
+            this.Logger.Error("Unable to find map terrain layer");
         }
 
         this.RequestSelection();
@@ -134,7 +142,7 @@ public class MapSyncClientModSystem : ModSystem
         }
 
         this.SendPieces(pieces);
-        this.Logger.Debug($"Detected {pieces.Count:N0} new piece(s) being saved, forwarded to server");
+        this.Logger.Debug($"Detected {pieces.Count:N0} new piece(s) being saved, forwarding to server");
     }
 
     private void onMapPiecesMsg(MapPiecesMessage mapPiecesMsg)
@@ -152,9 +160,18 @@ public class MapSyncClientModSystem : ModSystem
         // Using a weak table like this means that we can track which pieces we recieved without
         // holding any refs to it and allowing the GC to work like normal.
         this._receivedPieces.Add(pieces, new());
-        this._mapDb.Underlying.SetMapPieces(pieces);
+
+        // Attempt to push thru Fast Map first if it's installed
+        if (
+            (this._intgFastMap?.ImportMapPieces(mapPiecesMsg.Pieces)
+                ?? Integrations.FastMapMapPieceImportResult.NotHandled)
+            == Integrations.FastMapMapPieceImportResult.NotHandled
+        )
+        {
+            this._mapDb.Underlying.SetMapPieces(pieces);
+        }
+
         this._statusHud?.OnActivity();
-        this.Logger.Debug($"Saved {pieces.Count:N0} piece(s) to local map DB");
     }
 
     private void onPiecesSent(HashSet<ulong> positions)
@@ -237,6 +254,7 @@ public class MapSyncClientModSystem : ModSystem
         MapDbSetMapPiecesPatch.MethodCalled -= this.onPiecesSaved;
         this._statusHud?.Dispose();
         this._statusHud = null;
+        this._intgFastMap = null;
         this._reconciliationTimer?.Dispose();
         this._reconciliationTimer = null;
         this._harmony?.UnpatchAll();

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Security.Cryptography;
 
@@ -7,6 +8,7 @@ using MapSync.Patches;
 
 using Microsoft.Data.Sqlite;
 
+using Vintagestory.API.Common;
 using Vintagestory.GameContent;
 
 namespace MapSync;
@@ -19,14 +21,20 @@ public class ClientMapDb : IDisposable
     private readonly SqliteCommand _cmdListPositions;
     private readonly SqliteCommand _cmdGetPiece;
 
-    public ClientMapDb(ChunkMapLayer mapLayer)
+    public static MapDB? GetMapDb(ICoreAPI api)
     {
+        var worldMapManager = api.ModLoader.GetModSystem<WorldMapManager>();
+        var chunkMapLayer = worldMapManager?.MapLayers.OfType<ChunkMapLayer>().FirstOrDefault();
         var mapDbField = typeof(ChunkMapLayer).GetField(
             MapDBFieldName,
             BindingFlags.NonPublic | BindingFlags.Instance
         );
-        this.Underlying = mapDbField?.GetValue(mapLayer) as MapDB
-            ?? throw new MissingFieldException(nameof(ChunkMapLayer), MapDBFieldName);
+        return mapDbField?.GetValue(chunkMapLayer) as MapDB;
+    }
+
+    public ClientMapDb(MapDB mapDb)
+    {
+        this.Underlying = mapDb;
 
         var connField = typeof(MapDB).GetField(
             MapConnFieldName,

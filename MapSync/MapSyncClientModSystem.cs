@@ -19,11 +19,14 @@ public class MapSyncClientModSystem : ModSystem
     public override bool ShouldLoad(EnumAppSide side) => side == EnumAppSide.Client;
     public override double ExecuteOrder() => 1;
 
-    private static readonly int ReconciliationIntervalMs = 600_000; // in millis
+    private static readonly int ReconciliationIntervalMs = 600_000;
+    private static readonly int ChannelTickMs = 50;
 
     private ICoreClientAPI _api = null!;
     private IClientNetworkChannel _channel = null!;
-    private ClientMapPieceUploader? _pieceUploader;
+    private ClientChunkedChannel<MapPiecesMessage> _mapPiecesChannel = null!;
+    private ClientChunkedChannel<PieceSelectionMessage> _pieceSelectionChannel = null!;
+    private GameTimer? _channelTickTimer;
     private ClientMapDb? _mapDb;
     private GameTimer? _reconciliationTimer;
     private DateTimeOffset _lastReconciliation;
@@ -38,11 +41,15 @@ public class MapSyncClientModSystem : ModSystem
     public override void StartClientSide(ICoreClientAPI api)
     {
         this._api = api;
-        this._channel = api.Network.GetChannel(Constants.Channel)
-            .SetMessageHandler<MapPiecesMessage>(this.onMapPiecesMsg)
-            .SetMessageHandler<PieceSelectionMessage>(this.onPieceSelectionMsg);
-        this._pieceUploader = new(api, this._channel, this.Logger);
-        this._pieceUploader.PiecesSent += this.onPiecesSent;
+        this._channel = api.Network.GetChannel(Constants.Channel);
+        this._mapPiecesChannel = new(api, this.Logger, this._channel) { Compression = true };
+        this._mapPiecesChannel.Message += api.CreateMainThreadHandler<MapPiecesMessage>(this.onMapPiecesMsg);
+        this._mapPiecesChannel.ReceivedData += api.CreateMainThreadHandler(this.markActivity);
+        this._pieceSelectionChannel = new(api, this.Logger, this._channel);
+        this._pieceSelectionChannel.Message += api.CreateMainThreadHandler<PieceSelectionMessage>(this.onPieceSelectionMsg);
+        this._pieceSelectionChannel.ReceivedData += api.CreateMainThreadHandler(this.markActivity);
+        this._channelTickTimer = new(api) { Interval = ChannelTickMs, Repeat = true };
+        this._channelTickTimer.Elapsed += this.onChannelTick;
 
         if (!Harmony.HasAnyPatches(this.ModId))
         {
@@ -53,7 +60,7 @@ public class MapSyncClientModSystem : ModSystem
 
         this._reconciliationTimer = new(api) { Interval = ReconciliationIntervalMs, Repeat = true };
         this._reconciliationTimer.Elapsed += this.onReconcile;
-        MapDbSetMapPiecesPatch.MethodCalled += this.onPiecesSaved;
+        MapDbSetMapPiecesPatch.MethodCalled += api.CreateMainThreadHandler<MapPieces>(this.onPiecesSaved);
 
         this._intgFastMap = Integrations.FastMap.GetSystem(api);
         if (this._intgFastMap is not null) this.Logger.Notification("FastMap integration active");
@@ -73,28 +80,38 @@ public class MapSyncClientModSystem : ModSystem
     }
 
     public void SendPieces(MapPieces pieces)
-        => this._pieceUploader?.Enqueue(pieces);
+    {
+        if (pieces.Count == 0) return;
+        this._mapPiecesChannel.Send(new() { Pieces = pieces });
+        this.markActivity();
+    }
 
     public void RequestSelection(long? updatedAfter = null)
-        => this._channel.SendPacket(new RequestSelectionMessage { UpdatedAfter = updatedAfter });
+    {
+        this._channel.SendPacket(new RequestSelectionMessage { UpdatedAfter = updatedAfter });
+        this.markActivity();
+    }
 
     public void RequestPieces(
         IEnumerable<ulong>? positions = null,
         IEnumerable<KeyValuePair<ulong, byte[]>>? refreshPositions = null
     )
-        => this._channel.SendPacket(new PieceSelectionMessage
+    {
+        this._pieceSelectionChannel.Send(new()
         {
             Positions = positions is HashSet<ulong> pos
-                ? pos
-                : positions is not null
-                    ? new(positions)
-                    : null,
+                    ? pos
+                    : positions is not null
+                        ? new(positions)
+                        : null,
             RefreshPositions = refreshPositions is Dictionary<ulong, byte[]> refPos
-                ? refPos
-                : refreshPositions is not null
-                    ? new(refreshPositions)
-                    : null,
+                    ? refPos
+                    : refreshPositions is not null
+                        ? new(refreshPositions)
+                        : null,
         });
+        this.markActivity();
+    }
 
     private void onFirstTick(float dt)
     {
@@ -123,10 +140,24 @@ public class MapSyncClientModSystem : ModSystem
         this.RequestSelection();
         this._lastReconciliation = DateTimeOffset.Now;
         this._reconciliationTimer?.Start();
+        this._channelTickTimer?.Start();
         this.Logger.Notification("Requested full map DB update");
     }
 
-    private void onReconcile()
+    private void markActivity()
+    {
+        this._statusHud?.OnActivity();
+    }
+
+    private void onChannelTick(float dt)
+    {
+        if (ChunkedChannel.TickOnce(
+            this._mapPiecesChannel.Tick,
+            this._pieceSelectionChannel.Tick
+        )) this.markActivity();
+    }
+
+    private void onReconcile(float dt)
     {
         this.RequestSelection(this._lastReconciliation.ToUnixTimeSeconds());
         this.Logger.Debug($"Requested new map pieces since {this._lastReconciliation.TimeOfDay}");
@@ -141,8 +172,8 @@ public class MapSyncClientModSystem : ModSystem
             return;
         }
 
-        this.SendPieces(pieces);
         this.Logger.Debug($"Detected {pieces.Count:N0} new piece(s) being saved, forwarding to server");
+        this.SendPieces(pieces);
     }
 
     private void onMapPiecesMsg(MapPiecesMessage mapPiecesMsg)
@@ -171,11 +202,8 @@ public class MapSyncClientModSystem : ModSystem
             this._mapDb.Underlying.SetMapPieces(pieces);
         }
 
-        this._statusHud?.OnActivity();
+        this.markActivity();
     }
-
-    private void onPiecesSent(HashSet<ulong> positions)
-        => this._statusHud?.OnActivity();
 
     private void onPieceSelectionMsg(PieceSelectionMessage pieceSelectionMsg)
     {
@@ -205,35 +233,17 @@ public class MapSyncClientModSystem : ModSystem
 
         if (newPieces.Count > 0 || existingHashes.Count > 0)
         {
-            // This prevents any single message from being too large, which the server seems to
-            // dislike I think.
-            // The refresh prop is more important here since the hashes will add to the message
-            // size quite considerably compared.
-            if (newPieces.Count > 0)
-            {
-                foreach (var batch in newPieces.Chunk(15_000))
-                {
-                    this.RequestPieces(positions: batch);
-                }
-            }
-            if (existingHashes.Count > 0)
-            {
-                foreach (var batch in existingHashes.Chunk(5_000))
-                {
-                    this.RequestPieces(refreshPositions: batch);
-                }
-            }
-
             this.Logger.Debug(
                 $"Requesting {newPieces.Count:N0} new piece(s) and {existingHashes.Count:N0} (possibly) updated piece(s)"
             );
+            this.RequestPieces(positions: newPieces, refreshPositions: existingHashes);
         }
         else
         {
             this.Logger.VerboseDebug("No pieces to request from server");
         }
 
-        if (pieceSelectionMsg.Complete && this._pieceUploader is not null)
+        if (pieceSelectionMsg.Complete)
         {
             // new local pieces = local - remote
             var newLocalPieces = new HashSet<ulong>(localPoss);
@@ -244,8 +254,15 @@ public class MapSyncClientModSystem : ModSystem
                 .Select(p => KeyValuePair.Create(p, this._mapDb.Underlying.GetMapPiece(p)))
                 .Where(p => p.Value is not null)
                 .ToDictionary();
-            this._pieceUploader.Enqueue(mapPieces);
-            this.Logger.Debug($"Sending {mapPieces.Count:N0} local-only piece(s) to the server");
+            if (mapPieces.Count > 0)
+            {
+                this.Logger.Debug($"Sending {mapPieces.Count:N0} local-only piece(s) to the server");
+                this.SendPieces(mapPieces);
+            }
+            else
+            {
+                this.Logger.Debug("All local pieces are present on the server");
+            }
         }
     }
 
@@ -257,11 +274,13 @@ public class MapSyncClientModSystem : ModSystem
         this._intgFastMap = null;
         this._reconciliationTimer?.Dispose();
         this._reconciliationTimer = null;
+        this._channelTickTimer?.Dispose();
+        this._channelTickTimer = null;
         this._harmony?.UnpatchAll();
         this._harmony = null;
         this._mapDb?.Dispose();
         this._mapDb = null;
-        this._pieceUploader?.Dispose();
-        this._pieceUploader = null;
+        this._pieceSelectionChannel.Dispose();
+        this._mapPiecesChannel.Dispose();
     }
 }

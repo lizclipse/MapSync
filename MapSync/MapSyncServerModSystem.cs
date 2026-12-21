@@ -14,12 +14,16 @@ public class MapSyncServerModSystem : ModSystem
     public override double ExecuteOrder() => 1;
 
     private ServerMessageHandler _msgHandler = null!;
+    private ServerChunkedChannel<MapPiecesMessage> _mapPiecesChannel = null!;
+    private ServerChunkedChannel<PieceSelectionMessage> _pieceSelectionChannel = null!;
 
     private ILogger Logger => this.Mod.Logger;
 
     public override void StartServerSide(ICoreServerAPI api)
     {
         var channel = api.Network.GetChannel(Constants.Channel);
+        this._mapPiecesChannel = new(api, this.Logger, channel) { Compression = true };
+        this._pieceSelectionChannel = new(api, this.Logger, channel);
 
         var mapDb = new ServerMapDb(this.Logger);
         string? error = null;
@@ -35,12 +39,17 @@ public class MapSyncServerModSystem : ModSystem
             return;
         }
 
-        this._msgHandler = new(api, channel, mapDb, this.Logger);
+        this._msgHandler = new(api, this._mapPiecesChannel, this._pieceSelectionChannel, mapDb, this.Logger);
         api.Server.AddServerThread(ServerMessageHandler.Name, this._msgHandler);
 
-        channel
-            .SetMessageHandler<MapPiecesMessage>(this._msgHandler.OnMapPiecesMessage)
-            .SetMessageHandler<RequestSelectionMessage>(this._msgHandler.OnRequestSelectionMessage)
-            .SetMessageHandler<PieceSelectionMessage>(this._msgHandler.OnPieceSelectionMessage);
+        channel.SetMessageHandler<RequestSelectionMessage>(this._msgHandler.OnRequestSelectionMessage);
+        this._mapPiecesChannel.Message += this._msgHandler.OnMapPiecesMessage;
+        this._pieceSelectionChannel.Message += this._msgHandler.OnPieceSelectionMessage;
+    }
+
+    public override void Dispose()
+    {
+        this._mapPiecesChannel.Dispose();
+        this._pieceSelectionChannel.Dispose();
     }
 }

@@ -1,4 +1,6 @@
+using System;
 using System.IO;
+using System.Runtime.CompilerServices;
 
 using Microsoft.Data.Sqlite;
 
@@ -32,4 +34,16 @@ public static class Extensions
 
     public static string GetOrCreateModDataPath(this ICoreAPI api, params string[] path)
         => api.GetOrCreateDataPath(Path.Join(["ModData", api.World.SavegameIdentifier, "MapSync", .. path]));
+
+    public static Action CreateMainThreadHandler(
+        this ICoreAPI api,
+        Action handler,
+        [CallerArgumentExpression(nameof(handler))] string? handlerName = null
+    ) => () => api.Event.EnqueueMainThreadTask(() => handler(), $"MapSync_{handlerName ?? "handler"}");
+
+    public static Action<T> CreateMainThreadHandler<T>(
+        this ICoreAPI api,
+        Action<T> handler,
+        [CallerArgumentExpression(nameof(handler))] string? handlerName = null
+    ) => val => api.Event.EnqueueMainThreadTask(() => handler(val), $"MapSync_{handlerName ?? "handler"}");
 }

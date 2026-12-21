@@ -9,8 +9,8 @@ public class MapSyncModSystem : ModSystem
     public override void Start(ICoreAPI api)
     {
         api.Network.RegisterChannel(Constants.Channel)
-            .RegisterMessageType<MapPiecesMessage>()
             .RegisterMessageType<RequestSelectionMessage>()
-            .RegisterMessageType<PieceSelectionMessage>();
+            .RegisterChunkedMessageTypes<MapPiecesMessage>()
+            .RegisterChunkedMessageTypes<PieceSelectionMessage>();
     }
 }

@@ -12,20 +12,21 @@ namespace MapSync;
 
 public class ServerMessageHandler(
     ICoreServerAPI api,
-    IServerNetworkChannel channel,
+    ServerChunkedChannel<MapPiecesMessage> mapPiecesChannel,
+    ServerChunkedChannel<PieceSelectionMessage> pieceSelectionChannel,
     ServerMapDb mapDb,
     ILogger logger
 ) : IAsyncServerSystem
 {
     public static readonly string Name = $"MapSync_{nameof(ServerMessageHandler)}";
 
-    private const int IntervalMs = 100;
-    private const int MaxPiecesPerSend = 10;
-    private const int MaxPiecesPerSave = 100;
-    private const int StatsIntervalMs = 600_000;
+    private const int IntervalMs = 50;
+    private const int MaxPiecesPerRead = 300;
+    private const int MaxPiecesPerWrite = 100;
 
     private readonly ICoreServerAPI _api = api;
-    private readonly IServerNetworkChannel _channel = channel;
+    private readonly ServerChunkedChannel<MapPiecesMessage> _mapPiecesChannel = mapPiecesChannel;
+    private readonly ServerChunkedChannel<PieceSelectionMessage> _pieceSelectionChannel = pieceSelectionChannel;
     private readonly ServerMapDb _mapDb = mapDb;
     private readonly ILogger _logger = logger;
     private readonly ConcurrentQueue<object> _work = new();
@@ -33,7 +34,7 @@ public class ServerMessageHandler(
 
     public void OnMapPiecesMessage(IServerPlayer fromPlayer, MapPiecesMessage mapPiecesMsg)
     {
-        foreach (var chunk in mapPiecesMsg.Pieces.Chunk(MaxPiecesPerSave))
+        foreach (var chunk in mapPiecesMsg.Pieces.Chunk(MaxPiecesPerWrite))
         {
             this._work.Enqueue(new UploadedPieces(fromPlayer, chunk.ToDictionary()));
         }
@@ -48,7 +49,7 @@ public class ServerMessageHandler(
     {
         if (requestSelectedMsg.Positions is not null)
         {
-            foreach (var chunk in requestSelectedMsg.Positions.Chunk(MaxPiecesPerSend))
+            foreach (var chunk in requestSelectedMsg.Positions.Chunk(MaxPiecesPerRead))
             {
                 this._work.Enqueue(new PieceSelection(fromPlayer, new(chunk)));
             }
@@ -56,7 +57,7 @@ public class ServerMessageHandler(
 
         if (requestSelectedMsg.RefreshPositions is not null)
         {
-            foreach (var chunk in requestSelectedMsg.RefreshPositions.Chunk(MaxPiecesPerSend))
+            foreach (var chunk in requestSelectedMsg.RefreshPositions.Chunk(MaxPiecesPerRead))
             {
                 this._work.Enqueue(new PieceRefreshSelection(fromPlayer, new(chunk)));
             }
@@ -67,7 +68,14 @@ public class ServerMessageHandler(
 
     public void OnSeparateThreadTick()
     {
-        if (!this._work.TryDequeue(out var item)) return;
+        if (!this._work.TryDequeue(out var item))
+        {
+            ChunkedChannel.TickOnce(
+                this._mapPiecesChannel.Tick,
+                this._pieceSelectionChannel.Tick
+            );
+            return;
+        }
 
         switch (item)
         {
@@ -83,8 +91,8 @@ public class ServerMessageHandler(
             case PieceRefreshSelection(var player, var refreshPositions):
                 this.tickPieceRefreshSelection(player, refreshPositions);
                 break;
-            case BatchedSend(var pieces, var playerUid):
-                this.tickBatchedSend(pieces, playerUid);
+            case DeferredSend(var pieces, var playerUid):
+                this.tickDeferredSend(pieces, playerUid);
                 break;
         }
     }
@@ -94,14 +102,14 @@ public class ServerMessageHandler(
         var updatedPos = this._mapDb.SetMapPieces(pieces, player.PlayerUID);
         this.stats(player.PlayerUID).ReceivedPieces += pieces.Count;
 
-        var changed = pieces.Select(kv => kv.Key.ToChunkIndex()).Intersect(updatedPos).ToHashSet();
+        var changed = pieces.IntersectBy(updatedPos, kv => kv.Key.ToChunkIndex()).ToDictionary();
         if (changed.Count == 0) return;
 
         foreach (var target in this._api.Server.Players.Where(p =>
             p.ConnectionState == EnumClientState.Playing &&
             p.PlayerUID != player.PlayerUID))
         {
-            this.queueSend(changed, target.PlayerUID);
+            this.deferSend(changed, target.PlayerUID);
         }
     }
 
@@ -116,10 +124,11 @@ public class ServerMessageHandler(
             return;
         }
 
-        this._channel.SendPacket(
-            new PieceSelectionMessage { Positions = positions, Complete = updatedAfter is null },
-            player
-        );
+        this._pieceSelectionChannel.Send(new()
+        {
+            Positions = positions,
+            Complete = updatedAfter is null
+        }, player);
         this._logger.VerboseDebug(
             $"{LogPrefix} Sending {player.PlayerName} a selection of {positions.Count:N0} positions"
         );
@@ -128,32 +137,28 @@ public class ServerMessageHandler(
     private void tickPieceSelection(IServerPlayer player, HashSet<ulong> positions)
     {
         var pieces = this._mapDb.GetMapPieces(positions);
-        this._channel.SendPacket(new MapPiecesMessage { Pieces = pieces }, player);
+        this.deferSend(pieces, player.PlayerUID);
     }
 
     private void tickPieceRefreshSelection(IServerPlayer player, Dictionary<ulong, byte[]> refreshPositions)
     {
         var pieces = this._mapDb.GetMapPieces(refreshPositions);
-        this._channel.SendPacket(new MapPiecesMessage { Pieces = pieces }, player);
+        this.deferSend(pieces, player.PlayerUID);
     }
 
-    private void tickBatchedSend(HashSet<ulong> positions, string playerUid)
+    private void tickDeferredSend(MapPieces pieces, string playerUid)
     {
         var player = this._api.Server.Players
             .FirstOrDefault(p => p.PlayerUID == playerUid && p.ConnectionState == EnumClientState.Playing);
         if (player is null) return;
 
-        var pieces = this._mapDb.GetMapPieces(positions);
-        this._channel.SendPacket(new MapPiecesMessage { Pieces = pieces }, player);
+        this._mapPiecesChannel.Send(new() { Pieces = pieces }, player);
         this.stats(playerUid).SentPieces += pieces.Count;
     }
 
-    private void queueSend(HashSet<ulong> positions, string playerUid)
+    private void deferSend(MapPieces pieces, string playerUid)
     {
-        foreach (var batch in positions.Chunk(MaxPiecesPerSend))
-        {
-            this._work.Enqueue(new BatchedSend(new(batch), playerUid));
-        }
+        this._work.Enqueue(new DeferredSend(pieces, playerUid));
     }
 
     private PlayerStats stats(string playerUid)
@@ -178,12 +183,18 @@ public class ServerMessageHandler(
     private record struct RequestedSelection(IServerPlayer Player, long? UpdatedAfter);
     private record struct PieceSelection(IServerPlayer Player, HashSet<ulong> Positions);
     private record struct PieceRefreshSelection(IServerPlayer Player, Dictionary<ulong, byte[]> Positions);
-    private record struct BatchedSend(HashSet<ulong> Positions, string PlayerUid);
+    private record struct DeferredSend(MapPieces Pieces, string PlayerUid);
 
     private class PlayerStats()
     {
         public long SentPieces { get; set; } = 0;
         public long ReceivedPieces { get; set; } = 0;
+
+        public void operator +=(PlayerStats other)
+        {
+            this.SentPieces += other.SentPieces;
+            this.ReceivedPieces += other.ReceivedPieces;
+        }
     }
 }
 

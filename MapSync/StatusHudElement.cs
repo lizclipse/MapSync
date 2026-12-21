@@ -12,12 +12,14 @@ public class StatusHudElement : HudElement
     public override double DrawOrder => 0.2;
     public override double InputOrder => 2;
 
-    private const int DebounceTimeMs = 5_000;
+    private const float DebounceTimeMs = 5_000;
+    private const int DebounceCheckIntervalMs = 1_000;
 
     private readonly ILogger _logger;
     private readonly string _modId;
     private readonly BitmapRef _syncingImg;
     private readonly GameTimer _debounceTimer;
+    private float _sinceLastActivityMs = 0;
 
     private static readonly string SettingsMinimapPositionKey = "minimapHudPosition";
 
@@ -26,15 +28,18 @@ public class StatusHudElement : HudElement
         this._logger = logger;
         this._modId = modId;
         this._syncingImg = capi.Assets.Get(SyncingAssetLoc).ToBitmap(capi);
-        this._debounceTimer = new(capi) { Interval = DebounceTimeMs };
-        this._debounceTimer.Elapsed += this.onDebounceElapsed;
+        this._debounceTimer = new(capi) { Interval = DebounceCheckIntervalMs, Repeat = true };
+        this._debounceTimer.Elapsed += this.onDebounceCheck;
         this.compose();
         capi.Settings.AddWatcher<int>(SettingsMinimapPositionKey, this.onSettingsChange);
+
+        this._debounceTimer.Start();
     }
 
     public void OnActivity()
     {
-        this._debounceTimer.Restart();
+        this._sinceLastActivityMs = 0;
+        this._debounceTimer.Start();
         this.TryOpen();
     }
 
@@ -44,8 +49,14 @@ public class StatusHudElement : HudElement
     public override void OnGuiClosed()
         => this._logger.Debug("Status HUD hidden");
 
-    private void onDebounceElapsed()
-        => this.TryClose();
+    private void onDebounceCheck(float dt)
+    {
+        this._sinceLastActivityMs += dt;
+        if (this._sinceLastActivityMs < DebounceTimeMs) return;
+
+        this._debounceTimer.Cancel();
+        this.TryClose();
+    }
 
     private void onSettingsChange(int minimapPosition)
         => this.compose();

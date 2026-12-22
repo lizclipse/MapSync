@@ -61,10 +61,10 @@ public class ChunkedMessage<T> : IComparable<ChunkedMessage<T>>
     }
 }
 
-public static class ChunkedMessageExtensions
+public static class ChunkedMessage
 {
     public static bool TryIntoChunks<T>(
-        this T message,
+        T message,
         [NotNullWhen(true)] out ChunkedMessageHeader<T>? header,
         [NotNullWhen(true)] out ChunkedMessage<T>[]? chunks,
         [NotNullWhen(false)] out string? error,

@@ -30,7 +30,7 @@ public class ClientChunkedChannel<T> : ChunkedChannel<T> where T : class
 
     public void Send(T message)
     {
-        if (!message.TryIntoChunks(out var header, out var chunks, out var error, this.Compression))
+        if (!ChunkedMessage.TryIntoChunks(message, out var header, out var chunks, out var error, this.Compression))
         {
             this._logger.Error($"{this.LogPrefix} Failed to convert message into chunks: {error}");
             return;

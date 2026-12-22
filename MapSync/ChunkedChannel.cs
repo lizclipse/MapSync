@@ -66,7 +66,7 @@ public abstract class ChunkedChannel<T> : IDisposable where T : class
     {
         if (!partialMsg.Complete) return;
         this._messages.Remove(partialMsg.Id);
-        if (!ChunkedMessageExtensions.TryFromChunks(
+        if (!ChunkedMessage.TryFromChunks(
             partialMsg.Header,
             partialMsg.Chunks,
             out var fullMsg,

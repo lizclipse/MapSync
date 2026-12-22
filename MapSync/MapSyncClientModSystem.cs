@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 
-using HarmonyLib;
-
 using MapSync.Data;
 using MapSync.Patches;
 
@@ -29,7 +27,6 @@ public class MapSyncClientModSystem : ModSystem
     private ClientMapDb? _mapDb;
     private GameTimer? _reconciliationTimer;
     private DateTimeOffset _lastReconciliation;
-    private Harmony? _harmony;
     private Integrations.FastMap? _intgFastMap;
     private readonly ConditionalWeakTable<MapPieces, object> _receivedPieces = [];
     private StatusHudElement? _statusHud;
@@ -49,13 +46,6 @@ public class MapSyncClientModSystem : ModSystem
         this._pieceSelectionChannel.ReceivedData += api.CreateMainThreadHandler(this.markActivity);
         this._channelTickTimer = new(api) { Interval = ChannelTickMs, Repeat = true };
         this._channelTickTimer.Elapsed += this.onChannelTick;
-
-        if (!Harmony.HasAnyPatches(this.ModId))
-        {
-
-            this._harmony = new(this.ModId);
-            this._harmony.PatchAll();
-        }
 
         this._reconciliationTimer = new(api) { Interval = ReconciliationIntervalMs, Repeat = true };
         this._reconciliationTimer.Elapsed += this.onReconcile;
@@ -272,8 +262,6 @@ public class MapSyncClientModSystem : ModSystem
         this._reconciliationTimer = null;
         this._channelTickTimer?.Dispose();
         this._channelTickTimer = null;
-        this._harmony?.UnpatchAll();
-        this._harmony = null;
         this._mapDb?.Dispose();
         this._mapDb = null;
         this._pieceSelectionChannel.Dispose();

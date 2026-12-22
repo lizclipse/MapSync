@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -21,7 +22,7 @@ public class ClientMapDb : IDisposable
     private readonly SqliteCommand _cmdListPositions;
     private readonly SqliteCommand _cmdGetPiece;
 
-    public static MapDB? GetMapDb(ICoreAPI api)
+    public static bool TryGetMapDb(ICoreAPI api, [NotNullWhen(true)] out MapDB? mapDb)
     {
         var worldMapManager = api.ModLoader.GetModSystem<WorldMapManager>();
         var chunkMapLayer = worldMapManager?.MapLayers.OfType<ChunkMapLayer>().FirstOrDefault();
@@ -29,7 +30,8 @@ public class ClientMapDb : IDisposable
             MapDBFieldName,
             BindingFlags.NonPublic | BindingFlags.Instance
         );
-        return mapDbField?.GetValue(chunkMapLayer) as MapDB;
+        mapDb = mapDbField?.GetValue(chunkMapLayer) as MapDB;
+        return mapDb is not null;
     }
 
     public ClientMapDb(MapDB mapDb)

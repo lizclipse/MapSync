@@ -1,5 +1,5 @@
-using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
 
@@ -11,22 +11,31 @@ namespace MapSync.Integrations;
 
 public class FastMap
 {
-    public static FastMap? GetSystem(ICoreAPI api)
+    public static bool TryGetSystem(ICoreAPI api, [NotNullWhen(true)] out FastMap? fastMap)
     {
         var sys = api.ModLoader.GetModSystem(SysFullName);
-        if (sys is null || !api.ModLoader.IsModSystemEnabled(SysFullName)) return null;
+        if (sys is null || !api.ModLoader.IsModSystemEnabled(SysFullName))
+        {
+            fastMap = null;
+            return false;
+        }
 
         var importMapPiecesMethod = sys.GetType().GetMethod(
             MethodImportMapPieces,
             BindingFlags.Public | BindingFlags.Instance,
             [typeof(IReadOnlyDictionary<FastVec2i, MapPieceDB>), typeof(string)]
         );
-        if (importMapPiecesMethod is null) return null;
+        if (importMapPiecesMethod is null)
+        {
+            fastMap = null;
+            return false;
+        }
 
-        return new FastMap(sys, importMapPiecesMethod);
+        fastMap = new FastMap(sys, importMapPiecesMethod);
+        return true;
     }
 
-    public static MapDB? GetMapDb(ICoreAPI api)
+    public static bool TryGetMapDb(ICoreAPI api, [NotNullWhen(true)] out MapDB? mapDb)
     {
         var worldMapManager = api.ModLoader.GetModSystem<WorldMapManager>();
         var layer = worldMapManager?.MapLayers.FirstOrDefault(l => l.GetType().FullName == LayerFullName);
@@ -34,7 +43,8 @@ public class FastMap
             MapDBFieldName,
             BindingFlags.NonPublic | BindingFlags.Instance
         );
-        return mapDbField?.GetValue(layer) as MapDB;
+        mapDb = mapDbField?.GetValue(layer) as MapDB;
+        return mapDb is not null;
     }
 
     private readonly ModSystem _sys;

@@ -10,7 +10,6 @@ using MapSync.Patches;
 
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
-using Vintagestory.GameContent;
 
 namespace MapSync;
 
@@ -62,8 +61,8 @@ public class MapSyncClientModSystem : ModSystem
         this._reconciliationTimer.Elapsed += this.onReconcile;
         MapDbSetMapPiecesPatch.MethodCalled += api.CreateMainThreadHandler<MapPieces>(this.onPiecesSaved);
 
-        this._intgFastMap = Integrations.FastMap.GetSystem(api);
-        if (this._intgFastMap is not null) this.Logger.Notification("FastMap integration active");
+        if (Integrations.FastMap.TryGetSystem(api, out this._intgFastMap))
+            this.Logger.Notification("FastMap integration active");
 
         // Defer extracting the underlying map DB and initial reconciliation until the game has
         // fully started and loaded everything.
@@ -115,11 +114,12 @@ public class MapSyncClientModSystem : ModSystem
 
     private void onFirstTick(float dt)
     {
-        MapDB? mapDb;
-        if ((mapDb = Integrations.FastMap.GetMapDb(this._api)) is not null)
+        if (Integrations.FastMap.TryGetMapDb(this._api, out var mapDb))
             this.Logger.Notification("Loaded map DB from Fast Map terrain layer");
-        if (mapDb is null && (mapDb = ClientMapDb.GetMapDb(this._api)) is not null)
+        else if (ClientMapDb.TryGetMapDb(this._api, out mapDb))
             this.Logger.Notification("Loaded map DB from vanilla terrain layer");
+        else
+            this.Logger.Error("Unable to find map terrain layer");
 
         if (mapDb is not null)
         {
@@ -131,10 +131,6 @@ public class MapSyncClientModSystem : ModSystem
             {
                 this.Logger.Error($"MapDB internals have changed: {ex}");
             }
-        }
-        else
-        {
-            this.Logger.Error("Unable to find map terrain layer");
         }
 
         this.RequestSelection();

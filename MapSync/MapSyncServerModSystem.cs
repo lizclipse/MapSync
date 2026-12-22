@@ -35,7 +35,7 @@ public class MapSyncServerModSystem : ModSystem
         // If the map cant be opened, then we cant actually save anything, so it's best to just bail ig
         if (!mapDbOpened)
         {
-            this.Logger.Error("Failed to open DB: {0}", error);
+            this.Logger.Error($"Failed to open DB: {error}");
             return;
         }
 

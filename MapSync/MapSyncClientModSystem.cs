@@ -240,7 +240,7 @@ public class MapSyncClientModSystem : ModSystem
         }
         else
         {
-            this.Logger.VerboseDebug("No pieces to request from server");
+            this.Logger.Debug("No pieces to request from server");
         }
 
         if (pieceSelectionMsg.Complete)

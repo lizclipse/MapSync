@@ -73,7 +73,7 @@ public class StatusHudElement : HudElement
         var iconBounds = ElementBounds.FixedSize(EnumDialogArea.CenterMiddle, 20, 20);
         bgBounds.WithChild(iconBounds);
 
-        this.SingleComposer = this.capi.Gui.CreateCompo("MapSync Status", dialogBounds)
+        this.SingleComposer = this.capi.Gui.CreateCompo($"{Constants.Prefix} Status", dialogBounds)
             .AddShadedDialogBG(bgBounds, withTitleBar: false, strokeWidth: 0)
             .AddStaticCustomDraw(iconBounds, this.onSyncingImageDraw)
             .AddHoverText(

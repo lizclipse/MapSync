@@ -52,13 +52,8 @@ public abstract class ChunkedChannel<T> : IDisposable where T : class
 
     private PartialMessage getPartial(Guid id)
     {
-        if (this._messages.TryGetValue(id, out var progress))
-        {
-            progress.MillisSinceActivity = 0;
-            return progress;
-        }
-        progress = new(id);
-        this._messages.Add(id, progress);
+        var progress = this._messages.GetValueOrAdd(id, new(id));
+        progress.MillisSinceActivity = 0;
         return progress;
     }
 

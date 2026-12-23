@@ -1,11 +1,15 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 
 using Microsoft.Data.Sqlite;
 
 using Vintagestory.API.Common;
 using Vintagestory.API.MathTools;
+using Vintagestory.API.Server;
+using Vintagestory.GameContent;
 
 namespace MapSync;
 
@@ -39,11 +43,45 @@ public static class Extensions
         this ICoreAPI api,
         Action handler,
         [CallerArgumentExpression(nameof(handler))] string? handlerName = null
-    ) => () => api.Event.EnqueueMainThreadTask(() => handler(), $"MapSync_{handlerName ?? "handler"}");
+    ) => () => api.Event.EnqueueMainThreadTask(() => handler(), $"{Constants.Prefix}_{handlerName ?? "handler"}");
 
     public static Action<T> CreateMainThreadHandler<T>(
         this ICoreAPI api,
         Action<T> handler,
         [CallerArgumentExpression(nameof(handler))] string? handlerName = null
-    ) => val => api.Event.EnqueueMainThreadTask(() => handler(val), $"MapSync_{handlerName ?? "handler"}");
+    ) => val => api.Event.EnqueueMainThreadTask(() => handler(val), $"{Constants.Prefix}_{handlerName ?? "handler"}");
+
+    public static string MatcherId(this Waypoint waypoint)
+        => $"({waypoint.Position.AsVec3i})|`{waypoint.Title}`|Color({waypoint.Color})|Icon({waypoint.Icon})";
+
+    public static Waypoint CloneFor(this Waypoint original, string playerUid)
+        => new()
+        {
+            Position = original.Position.Clone(),
+            Title = original.Title,
+            Color = original.Color,
+            Icon = original.Icon,
+            Pinned = original.Pinned,
+            OwningPlayerUid = playerUid,
+            Guid = Guid.NewGuid().ToString(),
+        };
+
+    public static TValue GetValueOrAdd<TKey, TValue>(this IDictionary<TKey, TValue> dict, TKey key, TValue defaultValue)
+    {
+        if (dict.TryGetValue(key, out var value)) return value;
+        value = defaultValue;
+        dict.Add(key, value);
+        return value;
+    }
+
+    public static void ResendWaypointsTo(this WaypointMapLayer layer, IServerPlayer toPlayer)
+        => ResendWaypointsMethod?.Invoke(layer, [toPlayer]);
+
+    internal static bool ResendWaypointsMethodShimActive => ResendWaypointsMethod is not null;
+    private static readonly MethodInfo? ResendWaypointsMethod = typeof(WaypointMapLayer).GetMethod(
+        "ResendWaypoints",
+        BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance,
+        [typeof(IServerPlayer)]
+    );
+
 }

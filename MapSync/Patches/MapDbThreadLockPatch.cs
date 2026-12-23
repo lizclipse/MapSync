@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Threading;
@@ -15,23 +14,23 @@ namespace MapSync.Patches;
 // This patch forces all the methods that could interfer with our calls to obey a thread lock
 // so that in-progress transactions can be completed before we try and do our own thing.
 [HarmonyPatch(typeof(MapDB))]
-public static class MapDbThreadLockPatch
+internal static class MapDbThreadLockPatch
 {
-    public static readonly Lock ThreadLock = new();
+    internal static readonly Lock ThreadLock = new();
 
-    public static IEnumerable<MethodBase> TargetMethods()
+    internal static IEnumerable<MethodBase> TargetMethods()
     {
         yield return AccessTools.Method(typeof(MapDB), nameof(MapDB.GetMapPiece));
         yield return AccessTools.Method(typeof(MapDB), nameof(MapDB.GetMapPieces));
         yield return AccessTools.Method(typeof(MapDB), nameof(MapDB.SetMapPieces));
     }
 
-    public static void Prefix()
+    internal static void Prefix()
     {
         ThreadLock.Enter();
     }
 
-    public static void Finalizer()
+    internal static void Finalizer()
     {
         ThreadLock.Exit();
     }

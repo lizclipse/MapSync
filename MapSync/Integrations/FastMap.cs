@@ -80,7 +80,7 @@ public class FastMap
     private static readonly string MapDBFieldName = "mapdb";
     private static readonly string LayerFullName = $"{Namespace}.Map.FastPageMapLayer";
     private static readonly string MethodImportMapPieces = "ImportMapPieces";
-    private static readonly string Source = "MapSync";
+    private static readonly string Source = "Map Sync";
 }
 
 /// <summary>

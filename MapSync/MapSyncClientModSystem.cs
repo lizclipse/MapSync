@@ -19,6 +19,9 @@ public class MapSyncClientModSystem : ModSystem
     private static readonly int ReconciliationIntervalMs = 600_000;
     private static readonly int ChannelTickMs = 50;
 
+    private string ModId => this.Mod.Info.ModID;
+    private ILogger Logger => this.Mod.Logger;
+
     private ICoreClientAPI _api = null!;
     private IClientNetworkChannel _channel = null!;
     private ClientChunkedChannel<MapPiecesMessage> _mapPiecesChannel = null!;
@@ -30,9 +33,6 @@ public class MapSyncClientModSystem : ModSystem
     private Integrations.FastMap? _intgFastMap;
     private readonly ConditionalWeakTable<MapPieces, object> _receivedPieces = [];
     private StatusHudElement? _statusHud;
-
-    private string ModId => this.Mod.Info.ModID;
-    private ILogger Logger => this.Mod.Logger;
 
     public override void StartClientSide(ICoreClientAPI api)
     {
@@ -66,6 +66,8 @@ public class MapSyncClientModSystem : ModSystem
         {
             this.Logger.Error($"Failed to load status HUD textures: {ex}");
         }
+
+        this.Logger.Notification("Started");
     }
 
     public void SendPieces(MapPieces pieces)
@@ -266,5 +268,6 @@ public class MapSyncClientModSystem : ModSystem
         this._mapDb = null;
         this._pieceSelectionChannel.Dispose();
         this._mapPiecesChannel.Dispose();
+        this.Logger.Notification("Destroyed");
     }
 }

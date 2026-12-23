@@ -6,7 +6,6 @@ using MapSync.Data;
 
 using Vintagestory.API.Common;
 using Vintagestory.API.Server;
-using Vintagestory.API.Util;
 
 namespace MapSync;
 
@@ -18,7 +17,7 @@ public class ServerMessageHandler(
     ILogger logger
 ) : IAsyncServerSystem
 {
-    public static readonly string Name = $"MapSync_{nameof(ServerMessageHandler)}";
+    public static readonly string Name = $"{Constants.Prefix}_{nameof(ServerMessageHandler)}";
 
     private const int IntervalMs = 50;
     private const int MaxPiecesPerRead = 300;

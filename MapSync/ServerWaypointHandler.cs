@@ -63,8 +63,17 @@ public class ServerWaypointHandler(
     {
         if (!this._revMapping.TryGetValue(waypoint.Guid, out var mappingId))
         {
-            this._logger.Error($"Reverse mapping is missing waypoint {waypoint.Guid}");
-            return;
+            this._logger.Warning($"Reverse mapping is missing waypoint {waypoint.Guid}");
+            var searchResult = this._metadata.Mapping
+                .Cast<KeyValuePair<Guid, HashSet<string>>?>()
+                .FirstOrDefault(kv => kv?.Value.Contains(waypoint.Guid) ?? false);
+
+            if (!searchResult.HasValue)
+            {
+                this._logger.Error($"Unable to find mapping for {waypoint.Guid}");
+                return;
+            }
+            mappingId = searchResult.Value.Key;
         }
         if (!this._metadata.Mapping.TryGetValue(mappingId, out var wpIds))
         {

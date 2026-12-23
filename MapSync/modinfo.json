@@ -1,6 +1,9 @@
 {
   "$schema": "https://moddbcdn.vintagestory.at/schema/modinfo.latest.json",
   "type": "Code",
+  "side": "Universal",
+  "requiredOnClient": true,
+  "requiredOnServer": true,
   "modid": "mapsync",
   "name": "Map Sync",
   "authors": [

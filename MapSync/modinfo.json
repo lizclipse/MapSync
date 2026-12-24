@@ -10,7 +10,7 @@
     "lizclipse"
   ],
   "description": "Syncs the world map between players on a server.",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "dependencies": {
     "game": "1.22.0"
   }

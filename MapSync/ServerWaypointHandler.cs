@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 
@@ -56,30 +57,17 @@ public class ServerWaypointHandler(
         }
 
         this._metadata.Mapping.Add(mappingId, wpIds);
+        this._revMapping.Add(waypoint.Guid, mappingId);
+        this._logger.Notification(
+            $"Player {byPlayer.PlayerName} added waypoint {waypoint.Guid} (creating group {mappingId}), updating online players"
+        );
         this.resendWaypoints(playerUids);
     }
 
     public void OnModified(Waypoint waypoint, IServerPlayer byPlayer)
     {
-        if (!this._revMapping.TryGetValue(waypoint.Guid, out var mappingId))
-        {
-            this._logger.Warning($"Reverse mapping is missing waypoint {waypoint.Guid}");
-            var searchResult = this._metadata.Mapping
-                .Cast<KeyValuePair<Guid, HashSet<string>>?>()
-                .FirstOrDefault(kv => kv?.Value.Contains(waypoint.Guid) ?? false);
-
-            if (!searchResult.HasValue)
-            {
-                this._logger.Error($"Unable to find mapping for {waypoint.Guid}");
-                return;
-            }
-            mappingId = searchResult.Value.Key;
-        }
-        if (!this._metadata.Mapping.TryGetValue(mappingId, out var wpIds))
-        {
-            this._logger.Error($"Reverse mapping is pointing to unknown mapping {mappingId}");
-            return;
-        }
+        if (!this.tryGetWaypointGroupMapping(waypoint.Guid, out var mappingId)) return;
+        if (!this.tryGetMappingWaypoints(mappingId, out var wpIds)) return;
 
         foreach (var wp in this._layer.Waypoints.Where(w => wpIds.Contains(w.Guid)))
         {
@@ -88,25 +76,23 @@ public class ServerWaypointHandler(
             wp.Icon = waypoint.Icon;
         }
 
+        this._logger.Notification(
+            $"Player {byPlayer.PlayerName} modified waypoint {waypoint.Guid} (part of group {mappingId}), updating online players"
+        );
         this.resendWaypoints(this.playersExcept(byPlayer.PlayerUID));
     }
 
     public void OnRemoved(string waypointId, IServerPlayer byPlayer)
     {
-        if (!this._revMapping.TryGetValue(waypointId, out var mappingId))
-        {
-            this._logger.Error($"Reverse mapping is missing waypoint {waypointId}");
-            return;
-        }
-        if (!this._metadata.Mapping.TryGetValue(mappingId, out var wpIds))
-        {
-            this._logger.Error($"Reverse mapping is pointing to unknown mapping {mappingId}");
-            return;
-        }
+        if (!this.tryGetWaypointGroupMapping(waypointId, out var mappingId)) return;
+        if (!this.tryGetMappingWaypoints(mappingId, out var wpIds)) return;
 
         this._layer.Waypoints.RemoveAll(wp => wpIds.Contains(wp.Guid));
         this._metadata.Mapping.Remove(mappingId);
         this._revMapping.RemoveAll((wpId, mappingId) => wpIds.Contains(wpId));
+        this._logger.Notification(
+            $"Player {byPlayer.PlayerName} removed waypoint {waypointId} (deleting group {mappingId}), updating online players"
+        );
         this.resendWaypoints(this.playersExcept(byPlayer.PlayerUID));
     }
 
@@ -234,6 +220,33 @@ public class ServerWaypointHandler(
         => this._revMapping = this._metadata.Mapping
             .SelectMany(kv => kv.Value.Select(v => KeyValuePair.Create(v, kv.Key)))
             .ToDictionary();
+
+    private bool tryGetWaypointGroupMapping(string waypointIds, out Guid mappingId)
+    {
+        if (this._revMapping.TryGetValue(waypointIds, out mappingId)) return true;
+        this._logger.Warning($"Reverse mapping is missing waypoint {waypointIds}");
+
+        var searchResult = this._metadata.Mapping
+            .Cast<KeyValuePair<Guid, HashSet<string>>?>()
+            .FirstOrDefault(kv => kv?.Value.Contains(waypointIds) ?? false);
+
+        if (!searchResult.HasValue)
+        {
+            this._logger.Error($"Unable to find mapping for {waypointIds}");
+            return false;
+        }
+
+        mappingId = searchResult.Value.Key;
+        return true;
+    }
+
+    private bool tryGetMappingWaypoints(Guid mappingId, [NotNullWhen(true)] out HashSet<string>? waypointIds)
+    {
+        if (this._metadata.Mapping.TryGetValue(mappingId, out waypointIds)) return true;
+
+        this._logger.Error($"Reverse mapping is pointing to unknown mapping {mappingId}");
+        return false;
+    }
 
     private void createBackup()
     {

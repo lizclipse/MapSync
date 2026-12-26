@@ -17,6 +17,7 @@ public class ServerMapDb(ILogger logger) : SQLiteDBConnection(logger)
 {
     public override string DBTypeCode => "server worldmap database";
 
+    private readonly CompositeDisposable _disposables = [];
     private SqliteCommand _cmdListPositions = null!;
     private SqliteCommand _cmdListPositionsSince = null!;
     private SqliteCommand _cmdGetPiece = null!;
@@ -35,6 +36,7 @@ public class ServerMapDb(ILogger logger) : SQLiteDBConnection(logger)
             """,
         };
         this._cmdListPositions.Prepare();
+        this._disposables.Add(this._cmdListPositions);
 
         this._cmdListPositionsSince = new()
         {
@@ -49,6 +51,7 @@ public class ServerMapDb(ILogger logger) : SQLiteDBConnection(logger)
             }
         };
         this._cmdListPositionsSince.Prepare();
+        this._disposables.Add(this._cmdListPositionsSince);
 
         this._cmdGetPiece = new()
         {
@@ -66,6 +69,7 @@ public class ServerMapDb(ILogger logger) : SQLiteDBConnection(logger)
         };
         this._cmdGetPiece.Parameters[ParamHash].IsNullable = true;
         this._cmdGetPiece.Prepare();
+        this._disposables.Add(this._cmdGetPiece);
 
         this._cmdUpsert = new()
         {
@@ -91,6 +95,7 @@ public class ServerMapDb(ILogger logger) : SQLiteDBConnection(logger)
             }
         };
         this._cmdUpsert.Prepare();
+        this._disposables.Add(this._cmdUpsert);
     }
 
     protected override void CreateTablesIfNotExists(SqliteConnection conn)
@@ -196,10 +201,7 @@ public class ServerMapDb(ILogger logger) : SQLiteDBConnection(logger)
 
     public override void Close()
     {
-        this._cmdListPositions?.Dispose();
-        this._cmdListPositionsSince?.Dispose();
-        this._cmdGetPiece?.Dispose();
-        this._cmdUpsert?.Dispose();
+        this._disposables.Dispose();
         base.Close();
     }
 

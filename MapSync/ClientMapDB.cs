@@ -18,6 +18,7 @@ public class ClientMapDb : IDisposable
 {
     public MapDB Underlying { get; }
 
+    private readonly CompositeDisposable _disposables = [];
     private readonly SqliteConnection _conn;
     private readonly SqliteCommand _cmdListPositions;
     private readonly SqliteCommand _cmdGetPiece;
@@ -54,6 +55,7 @@ public class ClientMapDb : IDisposable
             """,
         };
         this._cmdListPositions.Prepare();
+        this._disposables.Add(this._cmdListPositions);
 
         this._cmdGetPiece = new()
         {
@@ -68,6 +70,7 @@ public class ClientMapDb : IDisposable
             }
         };
         this._cmdGetPiece.Prepare();
+        this._disposables.Add(this._cmdGetPiece);
     }
 
     public HashSet<ulong> ListMapPiecePositions()
@@ -115,10 +118,7 @@ public class ClientMapDb : IDisposable
             : null;
     }
 
-    public void Dispose()
-    {
-        this._cmdListPositions.Dispose();
-    }
+    public void Dispose() => this._disposables.Dispose();
 
     private static readonly string MapDBFieldName = "mapdb";
     private static readonly string MapConnFieldName = "sqliteConn";

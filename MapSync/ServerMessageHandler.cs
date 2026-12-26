@@ -9,13 +9,7 @@ using Vintagestory.API.Server;
 
 namespace MapSync;
 
-public class ServerMessageHandler(
-    ICoreServerAPI api,
-    ServerChunkedChannel<MapPiecesMessage> mapPiecesChannel,
-    ServerChunkedChannel<PieceSelectionMessage> pieceSelectionChannel,
-    ServerMapDb mapDb,
-    ILogger logger
-) : IAsyncServerSystem
+public class ServerMessageHandler : IAsyncServerSystem
 {
     public static readonly string Name = $"{Constants.Prefix}_{nameof(ServerMessageHandler)}";
 
@@ -23,13 +17,30 @@ public class ServerMessageHandler(
     private const int MaxPiecesPerRead = 300;
     private const int MaxPiecesPerWrite = 100;
 
-    private readonly ICoreServerAPI _api = api;
-    private readonly ServerChunkedChannel<MapPiecesMessage> _mapPiecesChannel = mapPiecesChannel;
-    private readonly ServerChunkedChannel<PieceSelectionMessage> _pieceSelectionChannel = pieceSelectionChannel;
-    private readonly ServerMapDb _mapDb = mapDb;
-    private readonly ILogger _logger = logger;
+    private readonly CompositeDisposable _disposables = [];
+    private readonly ICoreServerAPI _api;
+    private readonly ServerChunkedChannel<MapPiecesMessage> _mapPiecesChannel;
+    private readonly ServerChunkedChannel<PieceSelectionMessage> _pieceSelectionChannel;
+    private readonly ServerMapDb _mapDb;
+    private readonly ILogger _logger;
     private readonly ConcurrentQueue<object> _work = new();
     private readonly Dictionary<string, PlayerStats> _stats = [];
+
+    public ServerMessageHandler(
+        ICoreServerAPI api,
+        ServerChunkedChannel<MapPiecesMessage> mapPiecesChannel,
+        ServerChunkedChannel<PieceSelectionMessage> pieceSelectionChannel,
+        ServerMapDb mapDb,
+        ILogger logger
+)
+    {
+        this._api = api;
+        this._mapPiecesChannel = mapPiecesChannel;
+        this._pieceSelectionChannel = pieceSelectionChannel;
+        this._mapDb = mapDb;
+        this._disposables.Add(this._mapDb);
+        this._logger = logger;
+    }
 
     public void OnMapPiecesMessage(IServerPlayer fromPlayer, MapPiecesMessage mapPiecesMsg)
     {
@@ -170,7 +181,7 @@ public class ServerMessageHandler(
 
     public void ThreadDispose()
     {
-        this._mapDb.Dispose();
+        this._disposables.Dispose();
         this._logger.Debug(
             $"{LogPrefix} Sent {this._stats.Sum(s => s.Value.SentPieces):N0} and received {this._stats.Sum(s => s.Value.ReceivedPieces):N0} piece(s) from {this._stats.Count:N0} player(s)"
         );

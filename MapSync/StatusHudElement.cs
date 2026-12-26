@@ -15,6 +15,7 @@ public class StatusHudElement : HudElement
     private const float DebounceTimeMs = 5_000;
     private const int DebounceCheckIntervalMs = 1_000;
 
+    private readonly CompositeDisposable _disposables = [];
     private readonly ILogger _logger;
     private readonly string _modId;
     private readonly BitmapRef _syncingImg;
@@ -28,8 +29,10 @@ public class StatusHudElement : HudElement
         this._logger = logger;
         this._modId = modId;
         this._syncingImg = capi.Assets.Get(SyncingAssetLoc).ToBitmap(capi);
+        this._disposables.Add(this._syncingImg);
         this._debounceTimer = new(capi) { Interval = DebounceCheckIntervalMs, Repeat = true };
         this._debounceTimer.Elapsed += this.onDebounceCheck;
+        this._disposables.Add(this._debounceTimer);
         this.compose();
         capi.Settings.AddWatcher<int>(SettingsMinimapPositionKey, this.onSettingsChange);
 
@@ -109,8 +112,7 @@ public class StatusHudElement : HudElement
 
     public override void Dispose()
     {
-        this._syncingImg.Dispose();
-        this._debounceTimer.Dispose();
+        this._disposables.Dispose();
         base.Dispose();
     }
 

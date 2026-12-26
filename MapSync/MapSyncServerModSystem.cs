@@ -20,6 +20,7 @@ public class MapSyncServerModSystem : ModSystem
 
     private ILogger Logger => this.Mod.Logger;
 
+    private readonly CompositeDisposable _disposables = [];
     private ICoreServerAPI _api = null!;
     private ServerMessageHandler? _msgHandler;
     private ServerChunkedChannel<MapPiecesMessage>? _mapPiecesChannel;
@@ -31,7 +32,9 @@ public class MapSyncServerModSystem : ModSystem
         this._api = api;
         var channel = api.Network.GetChannel(Constants.Channel);
         this._mapPiecesChannel = new(api, this.Logger, channel) { Compression = true };
+        this._disposables.Add(this._mapPiecesChannel, () => this._mapPiecesChannel = null);
         this._pieceSelectionChannel = new(api, this.Logger, channel);
+        this._disposables.Add(this._pieceSelectionChannel, () => this._pieceSelectionChannel = null);
 
         // This is disposed by the handler thread.
         var mapDb = new ServerMapDb(this.Logger);
@@ -72,21 +75,18 @@ public class MapSyncServerModSystem : ModSystem
         }
 
         this._waypointHandler = new(this._api, waypointLayer, this.Logger);
+        this._disposables.Add(this._waypointHandler, () => this._waypointHandler = null);
     }
 
     public override void Dispose()
     {
-        this._waypointHandler?.Dispose();
-        this._waypointHandler = null;
-        this._mapPiecesChannel?.Dispose();
-        this._mapPiecesChannel = null;
-        this._pieceSelectionChannel?.Dispose();
-        this._pieceSelectionChannel = null;
+        this._disposables.Dispose();
         this.Logger.Notification("Destroyed");
     }
 
     private class WaypointEventHandler : IDisposable
     {
+        private readonly CompositeDisposable _disposables = [];
         private readonly ICoreServerAPI _api;
         private readonly WaypointMapLayer _layer;
         private readonly ServerWaypointHandler _handler;
@@ -100,13 +100,26 @@ public class MapSyncServerModSystem : ModSystem
             this._handler = new(api, layer, logger);
 
             this._api.Event.GameWorldSave += this._handler.OnSave;
+            this._disposables.Add(() => this._api.Event.GameWorldSave -= this._handler.OnSave);
+
             this._api.Event.PlayerReady += this._handler.OnPlayerJoined;
+            this._disposables.Add(() => this._api.Event.PlayerReady -= this._handler.OnPlayerJoined);
+
             WaypointMapLayerOnCmdWayPointModifyPatch.MethodCalled += this._handler.OnModified;
+            this._disposables.Add(() => WaypointMapLayerOnCmdWayPointModifyPatch.MethodCalled -= this._handler.OnModified);
+
             WaypointMapLayerResendWaypointsPatch.PreMethodCalled += this.onBeforeResend;
+            this._disposables.Add(() => WaypointMapLayerResendWaypointsPatch.PreMethodCalled -= this.onBeforeResend);
+
             WaypointMapLayerResendWaypointsPatch.MethodCalled += this.onResend;
+            this._disposables.Add(() => WaypointMapLayerResendWaypointsPatch.MethodCalled -= this.onResend);
 
             if (WaypointMapLayerOnLoadedPatch.Called) this._handler.OnLoaded();
-            else WaypointMapLayerOnLoadedPatch.MethodCalled += this._handler.OnLoaded;
+            else
+            {
+                WaypointMapLayerOnLoadedPatch.MethodCalled += this._handler.OnLoaded;
+                this._disposables.Add(() => WaypointMapLayerOnLoadedPatch.MethodCalled -= this._handler.OnLoaded);
+            }
 
             this._knownWps = layer.Waypoints.Select(w => w.Guid).ToHashSet();
         }
@@ -140,13 +153,6 @@ public class MapSyncServerModSystem : ModSystem
                 this._knownWps.RemoveWhere(this._handler.OnRemoved(wpId, player).ToHashSet().Contains);
         }
 
-        public void Dispose()
-        {
-            this._api.Event.PlayerReady -= this._handler.OnPlayerJoined;
-            WaypointMapLayerOnCmdWayPointModifyPatch.MethodCalled -= this._handler.OnModified;
-            WaypointMapLayerResendWaypointsPatch.PreMethodCalled -= this.onBeforeResend;
-            WaypointMapLayerResendWaypointsPatch.MethodCalled -= this.onResend;
-            WaypointMapLayerOnLoadedPatch.MethodCalled -= this._handler.OnLoaded;
-        }
+        public void Dispose() => this._disposables.Dispose();
     }
 }

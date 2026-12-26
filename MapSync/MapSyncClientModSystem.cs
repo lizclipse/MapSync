@@ -22,6 +22,7 @@ public class MapSyncClientModSystem : ModSystem
     private string ModId => this.Mod.Info.ModID;
     private ILogger Logger => this.Mod.Logger;
 
+    private readonly CompositeDisposable _disposables = [];
     private ICoreClientAPI _api = null!;
     private IClientNetworkChannel _channel = null!;
     private ClientChunkedChannel<MapPiecesMessage> _mapPiecesChannel = null!;
@@ -38,21 +39,34 @@ public class MapSyncClientModSystem : ModSystem
     {
         this._api = api;
         this._channel = api.Network.GetChannel(Constants.Channel);
+
         this._mapPiecesChannel = new(api, this.Logger, this._channel) { Compression = true };
         this._mapPiecesChannel.Message += api.CreateMainThreadHandler<MapPiecesMessage>(this.onMapPiecesMsg);
         this._mapPiecesChannel.ReceivedData += api.CreateMainThreadHandler(this.markActivity);
+        this._disposables.Add(this._mapPiecesChannel);
+
         this._pieceSelectionChannel = new(api, this.Logger, this._channel);
         this._pieceSelectionChannel.Message += api.CreateMainThreadHandler<PieceSelectionMessage>(this.onPieceSelectionMsg);
         this._pieceSelectionChannel.ReceivedData += api.CreateMainThreadHandler(this.markActivity);
+        this._disposables.Add(this._pieceSelectionChannel);
+
         this._channelTickTimer = new(api) { Interval = ChannelTickMs, Repeat = true };
         this._channelTickTimer.Elapsed += this.onChannelTick;
+        this._disposables.Add(this._channelTickTimer, () => this._channelTickTimer = null);
 
         this._reconciliationTimer = new(api) { Interval = ReconciliationIntervalMs, Repeat = true };
         this._reconciliationTimer.Elapsed += this.onReconcile;
-        MapDbSetMapPiecesPatch.MethodCalled += api.CreateMainThreadHandler<MapPieces>(this.onPiecesSaved);
+        this._disposables.Add(this._reconciliationTimer, () => this._reconciliationTimer = null);
+
+        var setMapPiecesCalledHandler = api.CreateMainThreadHandler<MapPieces>(this.onPiecesSaved);
+        MapDbSetMapPiecesPatch.MethodCalled += setMapPiecesCalledHandler;
+        this._disposables.Add(() => MapDbSetMapPiecesPatch.MethodCalled -= setMapPiecesCalledHandler);
 
         if (Integrations.FastMap.TryGetSystem(api, out this._intgFastMap))
+        {
+            this._disposables.Add(() => this._intgFastMap = null);
             this.Logger.Notification("FastMap integration active");
+        }
 
         // Defer extracting the underlying map DB and initial reconciliation until the game has
         // fully started and loaded everything.
@@ -61,6 +75,7 @@ public class MapSyncClientModSystem : ModSystem
         try
         {
             this._statusHud = new(this._api, this.Logger, this.ModId);
+            this._disposables.Add(this._statusHud, () => this._statusHud = null);
         }
         catch (Exception ex)
         {
@@ -118,6 +133,7 @@ public class MapSyncClientModSystem : ModSystem
             try
             {
                 this._mapDb = new ClientMapDb(mapDb);
+                this._disposables.Add(this._mapDb, () => this._mapDb = null);
             }
             catch (MissingFieldException ex)
             {
@@ -256,18 +272,7 @@ public class MapSyncClientModSystem : ModSystem
 
     public override void Dispose()
     {
-        MapDbSetMapPiecesPatch.MethodCalled -= this.onPiecesSaved;
-        this._statusHud?.Dispose();
-        this._statusHud = null;
-        this._intgFastMap = null;
-        this._reconciliationTimer?.Dispose();
-        this._reconciliationTimer = null;
-        this._channelTickTimer?.Dispose();
-        this._channelTickTimer = null;
-        this._mapDb?.Dispose();
-        this._mapDb = null;
-        this._pieceSelectionChannel.Dispose();
-        this._mapPiecesChannel.Dispose();
+        this._disposables.Dispose();
         this.Logger.Notification("Destroyed");
     }
 }

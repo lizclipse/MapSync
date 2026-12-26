@@ -15,14 +15,15 @@ public abstract class ChunkedChannel<T> : IDisposable where T : class
 
     protected readonly ILogger _logger;
 
+    private readonly CompositeDisposable _disposables = [];
     private readonly GameTimer _timer;
     private readonly Dictionary<Guid, PartialMessage> _messages = [];
-    private bool _disposed = false;
 
     protected ChunkedChannel(ICoreAPI api, ILogger logger)
     {
         this._timer = new(api) { Interval = TimeoutIntervalMs, Repeat = true };
         this._timer.Elapsed += this.onTimeoutElapsed;
+        this._disposables.Add(this._timer);
         this._logger = logger;
     }
 
@@ -30,7 +31,7 @@ public abstract class ChunkedChannel<T> : IDisposable where T : class
 
     protected void onHeader(ChunkedMessageHeader<T> header, IServerPlayer? fromPlayer)
     {
-        if (this._disposed) return;
+        if (this._disposables.Disposed) return;
         var msg = this.getPartial(header.Id);
         msg.Header = header;
         msg.Player = fromPlayer;
@@ -41,7 +42,7 @@ public abstract class ChunkedChannel<T> : IDisposable where T : class
 
     protected void onChunk(ChunkedMessage<T> chunk, IServerPlayer? fromPlayer)
     {
-        if (this._disposed) return;
+        if (this._disposables.Disposed) return;
         var msg = this.getPartial(chunk.Id);
         msg.Chunks.Add(chunk);
         msg.Player = fromPlayer;
@@ -93,12 +94,7 @@ public abstract class ChunkedChannel<T> : IDisposable where T : class
         }
     }
 
-    public void Dispose()
-    {
-        if (this._disposed) return;
-        this._timer.Dispose();
-        this._disposed = true;
-    }
+    public void Dispose() => this._disposables.Dispose();
 
     private class PartialMessage(Guid id)
     {

@@ -8,6 +8,7 @@ using MapSync.Patches;
 
 using Vintagestory.API.Common;
 using Vintagestory.API.Server;
+using Vintagestory.API.Util;
 using Vintagestory.GameContent;
 
 namespace MapSync;
@@ -134,8 +135,9 @@ public class MapSyncServerModSystem : ModSystem
 
             this._knownWps = latestWps.Keys.ToHashSet();
 
-            foreach (var wp in addedWps) this._handler.OnAdded(wp, player);
-            foreach (var wpId in removedWps) this._handler.OnRemoved(wpId, player);
+            foreach (var wp in addedWps) this._knownWps.AddRange(this._handler.OnAdded(wp, player));
+            foreach (var wpId in removedWps)
+                this._knownWps.RemoveWhere(this._handler.OnRemoved(wpId, player).ToHashSet().Contains);
         }
 
         public void Dispose()

@@ -42,7 +42,7 @@ public class ServerWaypointHandler(
         this._api.WorldManager.SaveGame.StoreData(DataKey, SerializerUtil.Serialize(this._metadata));
     }
 
-    public void OnAdded(Waypoint waypoint, IServerPlayer byPlayer)
+    public IEnumerable<string> OnAdded(Waypoint waypoint, IServerPlayer byPlayer)
     {
         var wpIds = new HashSet<string>([waypoint.Guid]);
         var playerUids = new HashSet<string>();
@@ -62,6 +62,7 @@ public class ServerWaypointHandler(
             $"Player {byPlayer.PlayerName} added waypoint {waypoint.Guid} (creating group {mappingId}), updating online players"
         );
         this.resendWaypoints(playerUids);
+        return wpIds.AsReadOnly();
     }
 
     public void OnModified(Waypoint waypoint, IServerPlayer byPlayer)
@@ -82,10 +83,10 @@ public class ServerWaypointHandler(
         this.resendWaypoints(this.playersExcept(byPlayer.PlayerUID));
     }
 
-    public void OnRemoved(string waypointId, IServerPlayer byPlayer)
+    public IEnumerable<string> OnRemoved(string waypointId, IServerPlayer byPlayer)
     {
-        if (!this.tryGetWaypointGroupMapping(waypointId, out var mappingId)) return;
-        if (!this.tryGetMappingWaypoints(mappingId, out var wpIds)) return;
+        if (!this.tryGetWaypointGroupMapping(waypointId, out var mappingId)) return [];
+        if (!this.tryGetMappingWaypoints(mappingId, out var wpIds)) return [];
 
         this._layer.Waypoints.RemoveAll(wp => wpIds.Contains(wp.Guid));
         this._metadata.Mapping.Remove(mappingId);
@@ -94,6 +95,7 @@ public class ServerWaypointHandler(
             $"Player {byPlayer.PlayerName} removed waypoint {waypointId} (deleting group {mappingId}), updating online players"
         );
         this.resendWaypoints(this.playersExcept(byPlayer.PlayerUID));
+        return wpIds;
     }
 
     public void OnPlayerJoined(IServerPlayer player)
@@ -110,7 +112,15 @@ public class ServerWaypointHandler(
     {
         var data = this._api.WorldManager.SaveGame.GetData(DataKey);
         if (data is not null) this._metadata = SerializerUtil.Deserialize<WaypointMetadata>(data);
-        this.regenerateRevMapping();
+        try
+        {
+            this.regenerateRevMapping();
+        }
+        catch (ArgumentException ex)
+        {
+            this._logger.Error($"Failed to build reverse mapping, rebuilding mapping from scratch: {ex}");
+            this._metadata.Mapping = [];
+        }
     }
 
     private void fullSync()
@@ -201,13 +211,17 @@ public class ServerWaypointHandler(
 
     private void resendWaypoints(IEnumerable<string> playerUids)
     {
-        foreach (var player in this._api.Server.Players
-            .Where(p => p.ConnectionState == EnumClientState.Playing)
-            .IntersectBy(playerUids, p => p.PlayerUID)
-        )
+        // Defer resending to next frame to avoid hitting the resend detection patch recursively.
+        this._api.Event.EnqueueMainThreadTask(() =>
         {
-            this._layer.ResendWaypointsTo(player);
-        }
+            foreach (var player in this._api.Server.Players
+                .Where(p => p.ConnectionState == EnumClientState.Playing)
+                .IntersectBy(playerUids, p => p.PlayerUID)
+            )
+            {
+                this._layer.ResendWaypointsTo(player);
+            }
+        }, $"{Constants.Prefix}_ResendWaypoints");
     }
 
     private ReadOnlyDictionary<string, Waypoint> waypoints()

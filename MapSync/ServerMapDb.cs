@@ -4,6 +4,8 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Security.Cryptography;
 
+using MapSync.Tools;
+
 using Microsoft.Data.Sqlite;
 
 using Vintagestory.API.Common;

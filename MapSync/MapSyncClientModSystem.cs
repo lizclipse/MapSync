@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 
 using MapSync.Data;
 using MapSync.Patches;
+using MapSync.Tools;
 
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;

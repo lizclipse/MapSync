@@ -5,7 +5,7 @@ using MapSync.Data;
 
 using Vintagestory.API.Client;
 
-namespace MapSync;
+namespace MapSync.Tools;
 
 public static class ChunkedChannel
 {

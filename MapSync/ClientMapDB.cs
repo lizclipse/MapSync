@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 
 using MapSync.Patches;
+using MapSync.Tools;
 
 using Microsoft.Data.Sqlite;
 

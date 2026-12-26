@@ -7,7 +7,7 @@ using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.Server;
 
-namespace MapSync;
+namespace MapSync.Tools;
 
 public class ClientChunkedChannel<T> : ChunkedChannel<T> where T : class
 {

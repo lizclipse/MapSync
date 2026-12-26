@@ -7,7 +7,7 @@ using MapSync.Data;
 using Vintagestory.API.Common;
 using Vintagestory.API.Server;
 
-namespace MapSync;
+namespace MapSync.Tools;
 
 public abstract class ChunkedChannel<T> : IDisposable where T : class
 {

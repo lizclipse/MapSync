@@ -5,7 +5,7 @@ using System.Linq;
 
 using Vintagestory.API.Util;
 
-namespace MapSync;
+namespace MapSync.Tools;
 
 public static class Disposable
 {

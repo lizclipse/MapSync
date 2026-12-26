@@ -2,7 +2,7 @@ using System;
 
 using Vintagestory.API.Common;
 
-namespace MapSync;
+namespace MapSync.Tools;
 
 public class GameTimer(ICoreAPI api) : IDisposable
 {

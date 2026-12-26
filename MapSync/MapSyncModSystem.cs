@@ -3,6 +3,7 @@
 using HarmonyLib;
 
 using MapSync.Data;
+using MapSync.Tools;
 
 using Vintagestory.API.Common;
 

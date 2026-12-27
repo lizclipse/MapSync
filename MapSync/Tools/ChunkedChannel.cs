@@ -1,7 +1,7 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Threading;
 
 using MapSync.Data;
 
@@ -19,7 +19,8 @@ public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TM
     public event Action<double, double>? AverageRatesChanged;
 
     protected readonly ILogger _logger;
-    protected readonly ConcurrentQueue<(ChunkedMessage<TMessage>, TMetadata)> _chunks = new();
+    protected readonly Lock _lock = new();
+    protected readonly Queue<(ChunkedMessage<TMessage>, TMetadata)> _chunks = new();
 
     private readonly CompositeDisposable _disposables = [];
     private readonly GameTimer _timer;
@@ -40,6 +41,7 @@ public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TM
 
     protected void sendMessage(TMessage message, TMetadata metadata)
     {
+        using var _ = this._lock.EnterScope();
         if (!ChunkedMessage.TryIntoChunks(
             message,
             out var header,
@@ -60,6 +62,7 @@ public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TM
 
     public bool Tick()
     {
+        using var _ = this._lock.EnterScope();
         if (!this._chunks.TryDequeue(out var item)) return false;
         (var chunk, var metadata) = item;
         this.sendPacket(chunk, metadata);
@@ -70,6 +73,7 @@ public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TM
     protected void onHeader(ChunkedMessageHeader<TMessage> header, IServerPlayer? fromPlayer)
     {
         if (this._disposables.Disposed) return;
+        using var _ = this._lock.EnterScope();
         var msg = this.getPartial(header.Id);
         msg.Header = header;
         msg.Player = fromPlayer;
@@ -80,6 +84,7 @@ public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TM
     protected void onChunk(ChunkedMessage<TMessage> chunk, IServerPlayer? fromPlayer)
     {
         if (this._disposables.Disposed) return;
+        using var _ = this._lock.EnterScope();
         var msg = this.getPartial(chunk.Id);
         msg.Chunks.Add(chunk);
         msg.Player = fromPlayer;
@@ -118,6 +123,7 @@ public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TM
 
     private void onCheckElapsed(float dt)
     {
+        using var _ = this._lock.EnterScope();
         var timedOut = new HashSet<Guid>();
         foreach (var (id, prog) in this._messages)
         {

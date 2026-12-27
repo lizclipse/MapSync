@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 
 using MapSync.Data;
 
@@ -26,6 +27,16 @@ public class ServerChunkedChannel<T> : ChunkedChannel<T, IServerPlayer> where T 
 
     public void Send(T message, IServerPlayer toPlayer)
         => this.sendMessage(message, toPlayer);
+
+    public int CancelFor(string playerUid)
+    {
+        using var _ = this._lock.EnterScope();
+        var originalCount = this._chunks.Count;
+        var chunks = this._chunks.Where((chunk) => chunk.Item2.PlayerUID != playerUid).ToArray();
+        this._chunks.Clear();
+        foreach (var chunk in chunks) this._chunks.Enqueue(chunk);
+        return originalCount - this._chunks.Count;
+    }
 
     protected override void sendPacket<TPacket>(TPacket packet, IServerPlayer toPlayer)
         => this._channel.SendPacket(packet, toPlayer);

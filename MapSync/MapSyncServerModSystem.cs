@@ -59,6 +59,8 @@ public class MapSyncServerModSystem : ModSystem
         channel.SetMessageHandler<RequestSelectionMessage>(this._msgHandler.OnRequestSelectionMessage);
         this._mapPiecesChannel.Message += this._msgHandler.OnMapPiecesMessage;
         this._pieceSelectionChannel.Message += this._msgHandler.OnPieceSelectionMessage;
+        api.Event.PlayerDisconnect += this._msgHandler.OnPlayerDisconnect;
+        this._disposables.Add(() => api.Event.PlayerDisconnect -= this._msgHandler.OnPlayerDisconnect);
 
         api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, this.onRunning);
 

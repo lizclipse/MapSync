@@ -75,6 +75,13 @@ public class ServerMessageHandler : IAsyncServerSystem
         }
     }
 
+    public void OnPlayerDisconnect(IServerPlayer player)
+    {
+        var cancelledMapPackets = this._mapPiecesChannel.CancelFor(player.PlayerUID);
+        var cancelledSelectionPackets = this._pieceSelectionChannel.CancelFor(player.PlayerUID);
+        this._logger.Debug($"Dropped {cancelledMapPackets + cancelledSelectionPackets:N0} queued packet(s)");
+    }
+
     public int OffThreadInterval() => IntervalMs;
 
     public void OnSeparateThreadTick()

@@ -50,6 +50,9 @@ public class ValueLastSeen<T> : IDisposable where T : notnull
         return true;
     }
 
+    public bool Remove(T item)
+        => this._values.TryRemove(item, out _);
+
     private void onCheck(float dt)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();

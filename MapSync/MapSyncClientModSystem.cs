@@ -60,7 +60,7 @@ public class MapSyncClientModSystem : ModSystem
         this._reconciliationTimer.Elapsed += this.onReconcile;
         this._disposables.Add(this._reconciliationTimer, () => this._reconciliationTimer = null);
 
-        this._receivedPieces = new(api, 50);
+        this._receivedPieces = new(api, 10_000);
         this._disposables.Add(this._receivedPieces, () => this._receivedPieces = null);
 
         var setMapPiecesCalledHandler = api.CreateMainThreadHandler<MapPieces>(this.onPiecesSaved);
@@ -177,7 +177,7 @@ public class MapSyncClientModSystem : ModSystem
     private void onPiecesSaved(MapPieces pieces)
     {
         var unseenPieces = pieces
-            .Where((kv) => !this._receivedPieces!.Contains(kv.Key.ToChunkIndex()))
+            .Where((kv) => !this._receivedPieces!.Remove(kv.Key.ToChunkIndex()))
             .ToDictionary();
         if (unseenPieces.Count == 0)
         {

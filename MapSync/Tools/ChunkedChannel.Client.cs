@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Concurrent;
 
 using MapSync.Data;
 
@@ -9,13 +8,11 @@ using Vintagestory.API.Server;
 
 namespace MapSync.Tools;
 
-public class ClientChunkedChannel<T> : ChunkedChannel<T> where T : class
+public class ClientChunkedChannel<T> : ChunkedChannel<T, object?> where T : class
 {
-    public bool Compression { get; set; }
     public event Action<T>? Message;
 
     private readonly IClientNetworkChannel _channel;
-    private readonly ConcurrentQueue<ChunkedMessage<T>> _chunks = new();
 
     public ClientChunkedChannel(
         ICoreAPI api,
@@ -29,23 +26,10 @@ public class ClientChunkedChannel<T> : ChunkedChannel<T> where T : class
     }
 
     public void Send(T message)
-    {
-        if (!ChunkedMessage.TryIntoChunks(message, out var header, out var chunks, out var error, this.Compression))
-        {
-            this._logger.Error($"{this.LogPrefix} Failed to convert message into chunks: {error}");
-            return;
-        }
+        => this.sendMessage(message, null);
 
-        this._channel.SendPacket(header);
-        foreach (var chunk in chunks) this._chunks.Enqueue(chunk);
-    }
-
-    public override bool Tick()
-    {
-        if (!this._chunks.TryDequeue(out var chunk)) return false;
-        this._channel.SendPacket(chunk);
-        return true;
-    }
+    protected override void sendPacket<TPacket>(TPacket packet, object? _)
+        => this._channel.SendPacket(packet);
 
     protected void onHeader(ChunkedMessageHeader<T> header)
         => this.onHeader(header, null);

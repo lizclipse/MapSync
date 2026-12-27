@@ -44,6 +44,7 @@ public class MapSyncClientModSystem : ModSystem
         this._mapPiecesChannel = new(api, this.Logger, this._channel) { Compression = true };
         this._mapPiecesChannel.Message += api.CreateMainThreadHandler<MapPiecesMessage>(this.onMapPiecesMsg);
         this._mapPiecesChannel.ReceivedData += api.CreateMainThreadHandler(this.markActivity);
+        this._mapPiecesChannel.AverageRatesChanged += this.onMapDataRateChanged;
         this._disposables.Add(this._mapPiecesChannel);
 
         this._pieceSelectionChannel = new(api, this.Logger, this._channel) { Compression = true };
@@ -153,9 +154,10 @@ public class MapSyncClientModSystem : ModSystem
     }
 
     private void markActivity()
-    {
-        this._statusHud?.OnActivity();
-    }
+        => this._statusHud?.OnActivity();
+
+    private void onMapDataRateChanged(double send, double receive)
+        => this._statusHud?.UpdateDataRate(send, receive);
 
     private void onChannelTick(float dt)
     {

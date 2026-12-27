@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 
@@ -84,4 +85,26 @@ public static class Extensions
         [typeof(IServerPlayer)]
     );
 
+    public const int DataSizeStep = 1024;
+    private static readonly string[] Suffixes = ["B", "KiB", "MiB", "GiB", "TiB"];
+    public static string ToSizeFormat(this double size)
+    {
+        var suffix = Suffixes[0];
+        foreach (var suf in Suffixes)
+        {
+            if (size < DataSizeStep)
+            {
+                suffix = suf;
+                break;
+            }
+            size /= DataSizeStep;
+        }
+
+        return $"{size:N1} {suffix}";
+    }
+
+    public static string ToSizeFormat(this float size) => ToSizeFormat((double)size);
+    public static string ToSizeFormat(this int size) => ToSizeFormat((double)size);
+    public static string ToSizeFormat(this long size) => ToSizeFormat((double)size);
+    public static string ToSizeFormat(this ulong size) => ToSizeFormat((double)size);
 }

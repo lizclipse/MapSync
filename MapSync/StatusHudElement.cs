@@ -23,6 +23,8 @@ public class StatusHudElement : HudElement
     private readonly BitmapRef _syncingImg;
     private readonly GameTimer _debounceTimer;
     private float _sinceLastActivityMs = 0;
+    private double _sendRate = 0;
+    private double _receiveRate = 0;
 
     private static readonly string SettingsMinimapPositionKey = "minimapHudPosition";
 
@@ -45,6 +47,7 @@ public class StatusHudElement : HudElement
     {
         this._sinceLastActivityMs = 0;
         this._debounceTimer.Start();
+        if (!this.IsOpened()) this.compose();
         this.TryOpen();
     }
 
@@ -53,6 +56,13 @@ public class StatusHudElement : HudElement
 
     public override void OnGuiClosed()
         => this._logger.Debug("Status HUD hidden");
+
+    public void UpdateDataRate(double send, double receive)
+    {
+        this._sendRate = send;
+        this._receiveRate = receive;
+        if (this.IsOpened()) this.compose();
+    }
 
     private void onDebounceCheck(float dt)
     {
@@ -82,7 +92,7 @@ public class StatusHudElement : HudElement
             .AddShadedDialogBG(bgBounds, withTitleBar: false, strokeWidth: 0)
             .AddStaticCustomDraw(iconBounds, this.onSyncingImageDraw)
             .AddHoverText(
-                Lang.Get($"{this._modId}:status_hud_syncing_hover"),
+                Lang.Get($"{this._modId}:status_hud_syncing_hover", this._sendRate.ToSizeFormat(), this._receiveRate.ToSizeFormat()),
                 CairoFont.WhiteDetailText(), 200, iconBounds.FlatCopy()
             )
             .Compose();

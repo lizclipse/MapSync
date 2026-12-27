@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 
@@ -9,46 +10,82 @@ using Vintagestory.API.Server;
 
 namespace MapSync.Tools;
 
-public abstract class ChunkedChannel<T> : IDisposable where T : class
+public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TMessage : class
 {
+    public bool Compression { get; set; }
+    public double AverageSendRate { get; private set; }
+    public double AverageReceiveRate { get; private set; }
     public event Action? ReceivedData;
+    public event Action<double, double>? AverageRatesChanged;
 
     protected readonly ILogger _logger;
+    protected readonly ConcurrentQueue<(ChunkedMessage<TMessage>, TMetadata)> _chunks = new();
 
     private readonly CompositeDisposable _disposables = [];
     private readonly GameTimer _timer;
+    private readonly TimedExponentialMovingAverage _avgReceived = new() { TimeConstant = CheckIntervalMs };
+    private int _bytesReceived = 0;
+    private readonly TimedExponentialMovingAverage _avgSent = new() { TimeConstant = CheckIntervalMs };
+    private int _bytesSent = 0;
     private readonly Dictionary<Guid, PartialMessage> _messages = [];
 
     protected ChunkedChannel(ICoreAPI api, ILogger logger)
     {
-        this._timer = new(api) { Interval = TimeoutIntervalMs, Repeat = true };
-        this._timer.Elapsed += this.onTimeoutElapsed;
+        this._timer = new(api) { Interval = CheckIntervalMs, Repeat = true };
+        this._timer.Elapsed += this.onCheckElapsed;
+        this._timer.Start();
         this._disposables.Add(this._timer);
         this._logger = logger;
     }
 
-    public abstract bool Tick();
+    protected void sendMessage(TMessage message, TMetadata metadata)
+    {
+        if (!ChunkedMessage.TryIntoChunks(
+            message,
+            out var header,
+            out var chunks,
+            out var error,
+            this.Compression
+        ))
+        {
+            this._logger.Error($"{this.LogPrefix} Failed to convert message into chunks: {error}");
+            return;
+        }
 
-    protected void onHeader(ChunkedMessageHeader<T> header, IServerPlayer? fromPlayer)
+        this.sendPacket(header, metadata);
+        foreach (var chunk in chunks) this._chunks.Enqueue((chunk, metadata));
+    }
+
+    protected abstract void sendPacket<T>(T package, TMetadata metadata);
+
+    public bool Tick()
+    {
+        if (!this._chunks.TryDequeue(out var item)) return false;
+        (var chunk, var metadata) = item;
+        this.sendPacket(chunk, metadata);
+        this._bytesSent += chunk.Data.Length;
+        return true;
+    }
+
+    protected void onHeader(ChunkedMessageHeader<TMessage> header, IServerPlayer? fromPlayer)
     {
         if (this._disposables.Disposed) return;
         var msg = this.getPartial(header.Id);
         msg.Header = header;
         msg.Player = fromPlayer;
 
-        this.ReceivedData?.Invoke();
-        this.handleIfCompleted(msg);
+        this.processPartial(msg);
     }
 
-    protected void onChunk(ChunkedMessage<T> chunk, IServerPlayer? fromPlayer)
+    protected void onChunk(ChunkedMessage<TMessage> chunk, IServerPlayer? fromPlayer)
     {
         if (this._disposables.Disposed) return;
         var msg = this.getPartial(chunk.Id);
         msg.Chunks.Add(chunk);
         msg.Player = fromPlayer;
+        this._bytesReceived += chunk.Data.Length;
 
-        this.ReceivedData?.Invoke();
-        this.handleIfCompleted(msg);
+        this.processPartial(msg);
     }
 
     private PartialMessage getPartial(Guid id)
@@ -58,8 +95,9 @@ public abstract class ChunkedChannel<T> : IDisposable where T : class
         return progress;
     }
 
-    private void handleIfCompleted(PartialMessage partialMsg)
+    private void processPartial(PartialMessage partialMsg)
     {
+        this.ReceivedData?.Invoke();
         if (!partialMsg.Complete) return;
         this._messages.Remove(partialMsg.Id);
         if (!ChunkedMessage.TryFromChunks(
@@ -76,9 +114,9 @@ public abstract class ChunkedChannel<T> : IDisposable where T : class
         this.onMessage(fullMsg, partialMsg.Player);
     }
 
-    protected abstract void onMessage(T msg, IServerPlayer? fromPlayer);
+    protected abstract void onMessage(TMessage msg, IServerPlayer? fromPlayer);
 
-    private void onTimeoutElapsed(float dt)
+    private void onCheckElapsed(float dt)
     {
         var timedOut = new HashSet<Guid>();
         foreach (var (id, prog) in this._messages)
@@ -92,6 +130,12 @@ public abstract class ChunkedChannel<T> : IDisposable where T : class
             this._messages.Remove(id);
             this._logger.Warning($"{this.LogPrefix} Message {id} timed-out");
         }
+
+        this.AverageSendRate = this._avgSent.Step(this._bytesSent);
+        this._bytesSent = 0;
+        this.AverageReceiveRate = this._avgReceived.Step(this._bytesReceived);
+        this._bytesReceived = 0;
+        this.AverageRatesChanged?.Invoke(this.AverageSendRate, this.AverageReceiveRate);
     }
 
     public void Dispose() => this._disposables.Dispose();
@@ -101,8 +145,8 @@ public abstract class ChunkedChannel<T> : IDisposable where T : class
         public Guid Id { get; } = id;
         public float MillisSinceActivity { get; set; } = 0;
         public IServerPlayer? Player { get; set; }
-        public ChunkedMessageHeader<T>? Header { get; set; }
-        public List<ChunkedMessage<T>> Chunks { get; } = [];
+        public ChunkedMessageHeader<TMessage>? Header { get; set; }
+        public List<ChunkedMessage<TMessage>> Chunks { get; } = [];
 
         [MemberNotNullWhen(true, nameof(Header))]
         public bool Complete => this.Header is not null && this.Chunks.Count == this.Header.Total;
@@ -110,6 +154,6 @@ public abstract class ChunkedChannel<T> : IDisposable where T : class
 
     protected abstract string LogPrefix { get; }
 
-    private const int TimeoutIntervalMs = 1_000;
+    private const int CheckIntervalMs = 5_000;
     private const float TimeoutMs = 600_000;
 }

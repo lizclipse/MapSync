@@ -34,7 +34,7 @@ public class MapSyncServerModSystem : ModSystem
         var channel = api.Network.GetChannel(Constants.Channel);
         this._mapPiecesChannel = new(api, this.Logger, channel) { Compression = true };
         this._disposables.Add(this._mapPiecesChannel, () => this._mapPiecesChannel = null);
-        this._pieceSelectionChannel = new(api, this.Logger, channel);
+        this._pieceSelectionChannel = new(api, this.Logger, channel) { Compression = true };
         this._disposables.Add(this._pieceSelectionChannel, () => this._pieceSelectionChannel = null);
 
         // This is disposed by the handler thread.

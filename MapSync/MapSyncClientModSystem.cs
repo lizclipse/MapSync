@@ -46,7 +46,7 @@ public class MapSyncClientModSystem : ModSystem
         this._mapPiecesChannel.ReceivedData += api.CreateMainThreadHandler(this.markActivity);
         this._disposables.Add(this._mapPiecesChannel);
 
-        this._pieceSelectionChannel = new(api, this.Logger, this._channel);
+        this._pieceSelectionChannel = new(api, this.Logger, this._channel) { Compression = true };
         this._pieceSelectionChannel.Message += api.CreateMainThreadHandler<PieceSelectionMessage>(this.onPieceSelectionMsg);
         this._pieceSelectionChannel.ReceivedData += api.CreateMainThreadHandler(this.markActivity);
         this._disposables.Add(this._pieceSelectionChannel);

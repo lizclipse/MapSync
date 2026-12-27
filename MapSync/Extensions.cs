@@ -43,14 +43,14 @@ public static class Extensions
     public static Action CreateMainThreadHandler(
         this ICoreAPI api,
         Action handler,
-        [CallerArgumentExpression(nameof(handler))] string? handlerName = null
-    ) => () => api.Event.EnqueueMainThreadTask(() => handler(), $"{Constants.Prefix}_{handlerName ?? "handler"}");
+        [CallerArgumentExpression(nameof(handler))] string handlerName = "handler"
+    ) => () => api.Event.EnqueueMainThreadTask(() => handler(), $"{Constants.Prefix}_{handlerName}");
 
     public static Action<T> CreateMainThreadHandler<T>(
         this ICoreAPI api,
         Action<T> handler,
-        [CallerArgumentExpression(nameof(handler))] string? handlerName = null
-    ) => val => api.Event.EnqueueMainThreadTask(() => handler(val), $"{Constants.Prefix}_{handlerName ?? "handler"}");
+        [CallerArgumentExpression(nameof(handler))] string handlerName = "handler"
+    ) => val => api.Event.EnqueueMainThreadTask(() => handler(val), $"{Constants.Prefix}_{handlerName}");
 
     public static string MatcherId(this Waypoint waypoint)
         => $"({waypoint.Position.AsVec3i})|`{waypoint.Title}`|Color({waypoint.Color})|Icon({waypoint.Icon})";

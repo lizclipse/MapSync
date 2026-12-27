@@ -33,8 +33,8 @@ public class MapSyncClientModSystem : ModSystem
     private GameTimer? _reconciliationTimer;
     private DateTimeOffset _lastReconciliation;
     private Integrations.FastMap? _intgFastMap;
-    private readonly ConditionalWeakTable<MapPieces, object> _receivedPieces = [];
     private StatusHudElement? _statusHud;
+    private ValueLastSeen<ulong>? _receivedPieces;
 
     public override void StartClientSide(ICoreClientAPI api)
     {
@@ -58,6 +58,9 @@ public class MapSyncClientModSystem : ModSystem
         this._reconciliationTimer = new(api) { Interval = ReconciliationIntervalMs, Repeat = true };
         this._reconciliationTimer.Elapsed += this.onReconcile;
         this._disposables.Add(this._reconciliationTimer, () => this._reconciliationTimer = null);
+
+        this._receivedPieces = new(api, 50);
+        this._disposables.Add(this._receivedPieces, () => this._receivedPieces = null);
 
         var setMapPiecesCalledHandler = api.CreateMainThreadHandler<MapPieces>(this.onPiecesSaved);
         MapDbSetMapPiecesPatch.MethodCalled += setMapPiecesCalledHandler;
@@ -171,14 +174,17 @@ public class MapSyncClientModSystem : ModSystem
 
     private void onPiecesSaved(MapPieces pieces)
     {
-        if (this._receivedPieces.TryGetValue(pieces, out _))
+        var unseenPieces = pieces
+            .Where((kv) => !this._receivedPieces!.Contains(kv.Key.ToChunkIndex()))
+            .ToDictionary();
+        if (unseenPieces.Count == 0)
         {
             this.Logger.VerboseDebug("Skipped forwarding received pieces back to server");
             return;
         }
 
-        this.Logger.Debug($"Detected {pieces.Count:N0} new piece(s) being saved, forwarding to server");
-        this.SendPieces(pieces);
+        this.Logger.Debug($"Detected {unseenPieces.Count:N0} new piece(s) being saved, forwarding to server");
+        this.SendPieces(unseenPieces);
     }
 
     private void onMapPiecesMsg(MapPiecesMessage mapPiecesMsg)
@@ -193,9 +199,7 @@ public class MapSyncClientModSystem : ModSystem
 
         // We listen to when new pieces are saved so we can forward them to the server automatically,
         // however we dont want that to happen here since these pieces came from there.
-        // Using a weak table like this means that we can track which pieces we recieved without
-        // holding any refs to it and allowing the GC to work like normal.
-        this._receivedPieces.Add(pieces, new());
+        this._receivedPieces!.AddAll(pieces.Keys.Select(k => k.ToChunkIndex()));
 
         // Attempt to push thru Fast Map first if it's installed
         if (

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Threading;
 
 using MapSync.Data;
@@ -12,31 +13,57 @@ namespace MapSync.Tools;
 
 public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TMessage : class
 {
+    private const int CheckIntervalMs = 10_000;
+    private const int RatePeriodMs = 1_000;
+    private const float TimeoutMs = 600_000;
+
     public bool Compression { get; set; }
-    public double AverageSendRate { get; private set; }
-    public double AverageReceiveRate { get; private set; }
+
+    public long SendBytesLeft => this._chunks.Sum(c => c.Message.Data.Length);
+    public double SendRate => this._rateSent.Rate;
+    public event Action? SentData;
+    public event Action<long>? SendBytesLeftChanged;
+    public event Action<double>? SendRateChanged
+    {
+        add { this._rateSent.Updated += value; }
+        remove { this._rateSent.Updated -= value; }
+    }
+
+    public long ReceiveBytesLeft => this._messages.Values.Sum(m => m.Header?.RawSize ?? 0);
+    public long ReceiveCompressedBytesLeft => this._messages.Values.Sum(m => m.Header?.TransmitSize ?? 0);
+    public double ReceiveRate => this._rateReceived.Rate;
     public event Action? ReceivedData;
-    public event Action<double, double>? AverageRatesChanged;
+    public event Action<long, long>? ReceiveBytesLeftChanged;
+    public event Action<double>? ReceiveRateChanged
+    {
+        add { this._rateReceived.Updated += value; }
+        remove { this._rateReceived.Updated -= value; }
+    }
 
     protected readonly ILogger _logger;
     protected readonly Lock _lock = new();
-    protected readonly Queue<(ChunkedMessage<TMessage>, TMetadata)> _chunks = new();
+    protected readonly Queue<QueuedChunk> _chunks = new();
 
     private readonly CompositeDisposable _disposables = [];
     private readonly GameTimer _timer;
-    private readonly TimedExponentialMovingAverage _avgReceived = new() { TimeConstant = CheckIntervalMs };
-    private int _bytesReceived = 0;
-    private readonly TimedExponentialMovingAverage _avgSent = new() { TimeConstant = CheckIntervalMs };
-    private int _bytesSent = 0;
+    private readonly ByteRateTracker _rateSent;
+    private readonly ByteRateTracker _rateReceived;
     private readonly Dictionary<Guid, PartialMessage> _messages = [];
 
     protected ChunkedChannel(ICoreAPI api, ILogger logger)
     {
+        this._logger = logger;
+
         this._timer = new(api) { Interval = CheckIntervalMs, Repeat = true };
         this._timer.Elapsed += this.onCheckElapsed;
         this._timer.Start();
         this._disposables.Add(this._timer);
-        this._logger = logger;
+
+        this._rateSent = new(api) { Period = RatePeriodMs };
+        this._disposables.Add(this._rateSent);
+
+        this._rateReceived = new(api) { Period = RatePeriodMs };
+        this._disposables.Add(this._rateReceived);
     }
 
     protected void sendMessage(TMessage message, TMetadata metadata)
@@ -47,6 +74,7 @@ public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TM
             out var header,
             out var chunks,
             out var error,
+            out var dataSavingRate,
             this.Compression
         ))
         {
@@ -54,8 +82,17 @@ public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TM
             return;
         }
 
+        var dbgRawSize = header.RawSize.ToSizeFormat();
+        var dbgTransSize = header.TransmitSize.ToSizeFormat();
+        var dbgDataSaveRate = Extensions.DateSavingRate(compressed: header.TransmitSize, uncompressed: header.RawSize);
+        this._logger.VerboseDebug(
+            $"{this.LogPrefix} Sending message of size {dbgRawSize}, transmission size: {dbgTransSize} (data saving of {dbgDataSaveRate:N2}), total pieces: {chunks.Length}"
+        );
+
         this.sendPacket(header, metadata);
-        foreach (var chunk in chunks) this._chunks.Enqueue((chunk, metadata));
+        foreach (var chunk in chunks) this._chunks.Enqueue(new(chunk, metadata));
+        this.SentData?.Invoke();
+        this.SendBytesLeftChanged?.Invoke(this.SendBytesLeft);
     }
 
     protected abstract void sendPacket<T>(T package, TMetadata metadata);
@@ -66,7 +103,9 @@ public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TM
         if (!this._chunks.TryDequeue(out var item)) return false;
         (var chunk, var metadata) = item;
         this.sendPacket(chunk, metadata);
-        this._bytesSent += chunk.Data.Length;
+        this._rateSent.Transmitted(chunk.Data.Length);
+        this.SentData?.Invoke();
+        this.SendBytesLeftChanged?.Invoke(this.SendBytesLeft);
         return true;
     }
 
@@ -88,7 +127,7 @@ public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TM
         var msg = this.getPartial(chunk.Id);
         msg.Chunks.Add(chunk);
         msg.Player = fromPlayer;
-        this._bytesReceived += chunk.Data.Length;
+        this._rateReceived.Transmitted(chunk.Data.Length);
 
         this.processPartial(msg);
     }
@@ -103,6 +142,7 @@ public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TM
     private void processPartial(PartialMessage partialMsg)
     {
         this.ReceivedData?.Invoke();
+        this.ReceiveBytesLeftChanged?.Invoke(this.ReceiveBytesLeft, this.ReceiveCompressedBytesLeft);
         if (!partialMsg.Complete) return;
         this._messages.Remove(partialMsg.Id);
         if (!ChunkedMessage.TryFromChunks(
@@ -127,7 +167,7 @@ public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TM
         var timedOut = new HashSet<Guid>();
         foreach (var (id, prog) in this._messages)
         {
-            prog.MillisSinceActivity += dt;
+            prog.MillisSinceActivity += this._timer.Interval + dt;
             if (prog.MillisSinceActivity >= TimeoutMs) timedOut.Add(id);
         }
 
@@ -136,12 +176,6 @@ public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TM
             this._messages.Remove(id);
             this._logger.Warning($"{this.LogPrefix} Message {id} timed-out");
         }
-
-        this.AverageSendRate = this._avgSent.Step(this._bytesSent);
-        this._bytesSent = 0;
-        this.AverageReceiveRate = this._avgReceived.Step(this._bytesReceived);
-        this._bytesReceived = 0;
-        this.AverageRatesChanged?.Invoke(this.AverageSendRate, this.AverageReceiveRate);
     }
 
     public void Dispose() => this._disposables.Dispose();
@@ -160,6 +194,5 @@ public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TM
 
     protected abstract string LogPrefix { get; }
 
-    private const int CheckIntervalMs = 5_000;
-    private const float TimeoutMs = 600_000;
+    protected record struct QueuedChunk(ChunkedMessage<TMessage> Message, TMetadata Metadata);
 }

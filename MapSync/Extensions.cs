@@ -40,17 +40,23 @@ public static class Extensions
     public static string GetOrCreateModDataPath(this ICoreAPI api, params string[] path)
         => api.GetOrCreateDataPath(Path.Join(["ModData", api.World.SavegameIdentifier, "MapSync", .. path]));
 
-    public static Action CreateMainThreadHandler(
+    public static Action<T1, T2> CreateMainThreadHandler<T1, T2>(
         this ICoreAPI api,
-        Action handler,
+        Action<T1, T2> handler,
         [CallerArgumentExpression(nameof(handler))] string handlerName = "handler"
-    ) => () => api.Event.EnqueueMainThreadTask(() => handler(), $"{Constants.Prefix}_{handlerName}");
+    ) => (val1, val2) => api.Event.EnqueueMainThreadTask(() => handler(val1, val2), $"{Constants.Prefix}_{handlerName}");
 
     public static Action<T> CreateMainThreadHandler<T>(
         this ICoreAPI api,
         Action<T> handler,
         [CallerArgumentExpression(nameof(handler))] string handlerName = "handler"
     ) => val => api.Event.EnqueueMainThreadTask(() => handler(val), $"{Constants.Prefix}_{handlerName}");
+
+    public static Action CreateMainThreadHandler(
+        this ICoreAPI api,
+        Action handler,
+        [CallerArgumentExpression(nameof(handler))] string handlerName = "handler"
+    ) => () => api.Event.EnqueueMainThreadTask(() => handler(), $"{Constants.Prefix}_{handlerName}");
 
     public static string MatcherId(this Waypoint waypoint)
         => $"({waypoint.Position.AsVec3i})|`{waypoint.Title}`|Color({waypoint.Color})|Icon({waypoint.Icon})";
@@ -104,7 +110,25 @@ public static class Extensions
     }
 
     public static string ToSizeFormat(this float size) => ToSizeFormat((double)size);
+    public static string ToSizeFormat(this decimal size) => ToSizeFormat((double)size);
     public static string ToSizeFormat(this int size) => ToSizeFormat((double)size);
     public static string ToSizeFormat(this long size) => ToSizeFormat((double)size);
     public static string ToSizeFormat(this ulong size) => ToSizeFormat((double)size);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool IsZero(this float value, float epsilon = float.Epsilon)
+        => Math.Abs(value) < epsilon;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool IsZero(this double value, double epsilon = double.Epsilon)
+        => Math.Abs(value) < epsilon;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool IsEqualTo(this float value, float other, float epsilon = float.Epsilon)
+        => Math.Abs(value - other) < epsilon;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool IsEqualTo(this double value, double other, double epsilon = double.Epsilon)
+        => Math.Abs(value - other) < epsilon;
+
+    public static double DateSavingRate(double compressed, double uncompressed)
+        => !uncompressed.IsZero() ? Math.Abs(1.0 - (compressed / uncompressed)) : 0.0;
 }

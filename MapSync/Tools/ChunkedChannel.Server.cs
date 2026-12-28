@@ -32,7 +32,7 @@ public class ServerChunkedChannel<T> : ChunkedChannel<T, IServerPlayer> where T 
     {
         using var _ = this._lock.EnterScope();
         var originalCount = this._chunks.Count;
-        var chunks = this._chunks.Where((chunk) => chunk.Item2.PlayerUID != playerUid).ToArray();
+        var chunks = this._chunks.Where((chunk) => chunk.Metadata.PlayerUID != playerUid).ToArray();
         this._chunks.Clear();
         foreach (var chunk in chunks) this._chunks.Enqueue(chunk);
         return originalCount - this._chunks.Count;

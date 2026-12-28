@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 
 using MapSync.Data;
 using MapSync.Patches;
@@ -41,15 +40,39 @@ public class MapSyncClientModSystem : ModSystem
         this._api = api;
         this._channel = api.Network.GetChannel(Constants.Channel);
 
+        var markActivity = api.CreateMainThreadHandler(() => this._statusHud?.OnActivity(), "markActivity");
+
         this._mapPiecesChannel = new(api, this.Logger, this._channel) { Compression = true };
-        this._mapPiecesChannel.Message += api.CreateMainThreadHandler<MapPiecesMessage>(this.onMapPiecesMsg);
-        this._mapPiecesChannel.ReceivedData += api.CreateMainThreadHandler(this.markActivity);
-        this._mapPiecesChannel.AverageRatesChanged += this.onMapDataRateChanged;
+        this._mapPiecesChannel.Message
+            += api.CreateMainThreadHandler<MapPiecesMessage>(this.onMapPiecesMsg);
+
+        this._mapPiecesChannel.SendBytesLeftChanged += api.CreateMainThreadHandler(
+            (long bytes) => this._statusHud?.SendBytesLeft = bytes,
+            "SentData"
+        );
+        this._mapPiecesChannel.SendRateChanged += api.CreateMainThreadHandler(
+            (double rate) => this._statusHud?.SendRate = rate,
+            "SendRateUpdated"
+        );
+
+        this._mapPiecesChannel.ReceiveBytesLeftChanged += api.CreateMainThreadHandler(
+            (long uncompressed, long compressed) =>
+            {
+                this._statusHud?.ReceiveBytesLeft = uncompressed;
+                this._statusHud?.ReceiveCompressedBytesLeft = compressed;
+            },
+            "ReceivedData"
+        );
+        this._mapPiecesChannel.ReceiveRateChanged += api.CreateMainThreadHandler(
+            (double rate) => this._statusHud?.ReceiveRate = rate,
+            "ReceiveRateUpdated"
+        );
+
         this._disposables.Add(this._mapPiecesChannel);
 
         this._pieceSelectionChannel = new(api, this.Logger, this._channel) { Compression = true };
         this._pieceSelectionChannel.Message += api.CreateMainThreadHandler<PieceSelectionMessage>(this.onPieceSelectionMsg);
-        this._pieceSelectionChannel.ReceivedData += api.CreateMainThreadHandler(this.markActivity);
+        this._pieceSelectionChannel.ReceivedData += markActivity;
         this._disposables.Add(this._pieceSelectionChannel);
 
         this._channelTickTimer = new(api) { Interval = ChannelTickMs, Repeat = true };
@@ -94,13 +117,12 @@ public class MapSyncClientModSystem : ModSystem
     {
         if (pieces.Count == 0) return;
         this._mapPiecesChannel.Send(new() { Pieces = pieces });
-        this.markActivity();
     }
 
     public void RequestSelection(long? updatedAfter = null)
     {
         this._channel.SendPacket(new RequestSelectionMessage { UpdatedAfter = updatedAfter });
-        this.markActivity();
+        this._statusHud?.OnActivity();
     }
 
     public void RequestPieces(
@@ -121,7 +143,6 @@ public class MapSyncClientModSystem : ModSystem
                         ? new(refreshPositions)
                         : null,
         });
-        this.markActivity();
     }
 
     private void onFirstTick(float dt)
@@ -153,18 +174,12 @@ public class MapSyncClientModSystem : ModSystem
         this.Logger.Notification("Requested full map DB update");
     }
 
-    private void markActivity()
-        => this._statusHud?.OnActivity();
-
-    private void onMapDataRateChanged(double send, double receive)
-        => this._statusHud?.UpdateDataRate(send, receive);
-
     private void onChannelTick(float dt)
     {
-        if (ChunkedChannel.TickOnce(
+        ChunkedChannel.TickOnce(
             this._mapPiecesChannel.Tick,
             this._pieceSelectionChannel.Tick
-        )) this.markActivity();
+        );
     }
 
     private void onReconcile(float dt)
@@ -212,8 +227,6 @@ public class MapSyncClientModSystem : ModSystem
         {
             this._mapDb.Underlying.SetMapPieces(pieces);
         }
-
-        this.markActivity();
     }
 
     private void onPieceSelectionMsg(PieceSelectionMessage pieceSelectionMsg)

@@ -1,3 +1,5 @@
+using System;
+
 using Cairo;
 
 using MapSync.Tools;
@@ -14,17 +16,62 @@ public class StatusHudElement : HudElement
     public override double DrawOrder => 0.2;
     public override double InputOrder => 2;
 
-    private const float DebounceTimeMs = 5_000;
-    private const int DebounceCheckIntervalMs = 1_000;
+    public double SendRate
+    {
+        get; set
+        {
+            if (value.IsEqualTo(field)) return;
+            field = value;
+            this.recompose();
+        }
+    }
+    public double SendBytesLeft
+    {
+        get; set
+        {
+            if (value.IsEqualTo(field)) return;
+            field = value;
+            this.OnActivity();
+        }
+    }
+    public double ReceiveRate
+    {
+        get; set
+        {
+            if (value.IsEqualTo(field)) return;
+            field = value;
+            this.recompose();
+        }
+    }
+    public double ReceiveBytesLeft
+    {
+        get; set
+        {
+            if (value.IsEqualTo(field)) return;
+            field = value;
+            this.OnActivity();
+        }
+    }
+    public double ReceiveCompressedBytesLeft
+    {
+        get; set
+        {
+            if (value.IsEqualTo(field)) return;
+            field = value;
+            this.OnActivity();
+        }
+    }
+
+    private const float DebounceTimeMs = 2_000;
+    private const int DebounceCheckIntervalMs = 200;
+    private const int ShowBytesLeftMin = 10 * 1024 * 1024; // 10MiB
 
     private readonly CompositeDisposable _disposables = [];
     private readonly ILogger _logger;
     private readonly string _modId;
     private readonly BitmapRef _syncingImg;
     private readonly GameTimer _debounceTimer;
-    private float _sinceLastActivityMs = 0;
-    private double _sendRate = 0;
-    private double _receiveRate = 0;
+    private long _lastActivityMs = 0;
 
     private static readonly string SettingsMinimapPositionKey = "minimapHudPosition";
 
@@ -39,15 +86,13 @@ public class StatusHudElement : HudElement
         this._disposables.Add(this._debounceTimer);
         this.compose();
         capi.Settings.AddWatcher<int>(SettingsMinimapPositionKey, this.onSettingsChange);
-
-        this._debounceTimer.Start();
     }
 
     public void OnActivity()
     {
-        this._sinceLastActivityMs = 0;
+        this._lastActivityMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         this._debounceTimer.Start();
-        if (!this.IsOpened()) this.compose();
+        this.compose();
         this.TryOpen();
     }
 
@@ -57,24 +102,22 @@ public class StatusHudElement : HudElement
     public override void OnGuiClosed()
         => this._logger.Debug("Status HUD hidden");
 
-    public void UpdateDataRate(double send, double receive)
-    {
-        this._sendRate = send;
-        this._receiveRate = receive;
-        if (this.IsOpened()) this.compose();
-    }
-
     private void onDebounceCheck(float dt)
     {
-        this._sinceLastActivityMs += dt;
-        if (this._sinceLastActivityMs < DebounceTimeMs) return;
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        if (now - this._lastActivityMs < DebounceTimeMs) return;
 
         this._debounceTimer.Cancel();
         this.TryClose();
     }
 
     private void onSettingsChange(int minimapPosition)
-        => this.compose();
+        => this.recompose();
+
+    private void recompose()
+    {
+        if (this.IsOpened()) this.compose();
+    }
 
     private void compose()
     {
@@ -88,12 +131,28 @@ public class StatusHudElement : HudElement
         var iconBounds = ElementBounds.FixedSize(EnumDialogArea.CenterMiddle, 20, 20);
         bgBounds.WithChild(iconBounds);
 
+        var txtUp = Lang.Get(
+            $"{this._modId}:status_hud_send_rate{(this.SendBytesLeft >= ShowBytesLeftMin ? "_with_total" : "")}",
+            this.SendRate.ToSizeFormat(),
+            this.SendBytesLeft.ToSizeFormat()
+        );
+
+        var txtDown = Lang.Get(
+            $"{this._modId}:status_hud_receive_rate{(this.ReceiveBytesLeft >= ShowBytesLeftMin ? "_with_total" : "")}",
+            this.ReceiveRate.ToSizeFormat(),
+            this.ReceiveBytesLeft.ToSizeFormat(),
+            Extensions.DateSavingRate(
+                compressed: this.ReceiveCompressedBytesLeft,
+                uncompressed: this.ReceiveBytesLeft
+            )
+        );
+
         this.SingleComposer = this.capi.Gui.CreateCompo($"{Constants.Prefix} Status", dialogBounds)
             .AddShadedDialogBG(bgBounds, withTitleBar: false, strokeWidth: 0)
             .AddStaticCustomDraw(iconBounds, this.onSyncingImageDraw)
             .AddHoverText(
-                Lang.Get($"{this._modId}:status_hud_syncing_hover", this._sendRate.ToSizeFormat(), this._receiveRate.ToSizeFormat()),
-                CairoFont.WhiteDetailText(), 200, iconBounds.FlatCopy()
+                Lang.Get($"{this._modId}:status_hud_syncing_hover", txtUp, txtDown),
+                CairoFont.WhiteDetailText(), 220, iconBounds.FlatCopy()
             )
             .Compose();
     }

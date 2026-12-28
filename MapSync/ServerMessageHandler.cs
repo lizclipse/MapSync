@@ -15,7 +15,7 @@ public class ServerMessageHandler : IAsyncServerSystem
     public static readonly string Name = $"{Constants.Prefix}_{nameof(ServerMessageHandler)}";
 
     private const int IntervalMs = 50;
-    private const int MaxPiecesPerRead = 500;
+    private const int MaxPiecesPerRead = 300;
     private const int MaxPiecesPerWrite = 100;
 
     private readonly CompositeDisposable _disposables = [];

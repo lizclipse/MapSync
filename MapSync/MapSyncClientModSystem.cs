@@ -58,7 +58,7 @@ public class MapSyncClientModSystem : ModSystem
         this._mapPiecesChannel.ReceiveBytesLeftChanged += api.CreateMainThreadHandler(
             (long uncompressed, long compressed) =>
             {
-                this._statusHud?.ReceiveBytesLeft = uncompressed;
+                this._statusHud?.ReceiveUncompressedBytesLeft = uncompressed;
                 this._statusHud?.ReceiveCompressedBytesLeft = compressed;
             },
             "ReceivedData"
@@ -102,7 +102,7 @@ public class MapSyncClientModSystem : ModSystem
 
         try
         {
-            this._statusHud = new(this._api, this.Logger, this.ModId);
+            this._statusHud = new(this._api, this.Logger, new(this.ModId));
             this._disposables.Add(this._statusHud, () => this._statusHud = null);
         }
         catch (Exception ex)

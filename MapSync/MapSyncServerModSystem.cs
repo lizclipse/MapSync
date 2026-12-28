@@ -1,16 +1,12 @@
-using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using System.Linq;
 
 using MapSync.Data;
-using MapSync.Patches;
 using MapSync.Tools;
 
 using Vintagestory.API.Common;
 using Vintagestory.API.Server;
-using Vintagestory.API.Util;
-using Vintagestory.GameContent;
 
 namespace MapSync;
 
@@ -23,14 +19,25 @@ public class MapSyncServerModSystem : ModSystem
 
     private readonly CompositeDisposable _disposables = [];
     private ICoreServerAPI _api = null!;
+    private ConfigServer _config = new();
     private ServerMessageHandler? _msgHandler;
     private ServerChunkedChannel<MapPiecesMessage>? _mapPiecesChannel;
     private ServerChunkedChannel<PieceSelectionMessage>? _pieceSelectionChannel;
     private WaypointEventHandler? _waypointHandler;
+    private CommandsServer? _commands;
 
     public override void StartServerSide(ICoreServerAPI api)
     {
         this._api = api;
+        if (api.TryLoadModConfig<ConfigServer>(Constants.ConfigServer, out var config, out var configError))
+            this._config = config;
+        else if (configError is not null)
+            this.Logger.Warning($"Failed to load config: {configError}");
+        else
+            this._api.StoreModConfig(this._config, Constants.ConfigServer);
+
+        this._config.PropertyChanged += this.onConfigChanged;
+
         var channel = api.Network.GetChannel(Constants.Channel);
         this._mapPiecesChannel = new(api, this.Logger, channel) { Compression = true };
         this._disposables.Add(this._mapPiecesChannel, () => this._mapPiecesChannel = null);
@@ -39,17 +46,17 @@ public class MapSyncServerModSystem : ModSystem
 
         // This is disposed by the handler thread.
         var mapDb = new ServerMapDb(this.Logger);
-        var mapDbPath = Path.Join(api.GetOrCreateModDataPath(), "map.db");
-        string? error = null;
+        var mapDbPath = api.GetOrCreateModDataPath().AppendPath("map.db");
+        string? dbOpenError = null;
         var mapDbOpened = mapDb.OpenOrCreate(
-            mapDbPath, ref error,
+            mapDbPath, ref dbOpenError,
             requireWriteAccess: true, corruptionProtection: true, doIntegrityCheck: false
         );
 
         // If the map cant be opened, then we cant actually save anything, so it's best to just bail ig
         if (!mapDbOpened)
         {
-            this.Logger.Error($"Failed to open DB: {error}");
+            this.Logger.Error($"Failed to open DB: {dbOpenError}");
             return;
         }
 
@@ -62,15 +69,38 @@ public class MapSyncServerModSystem : ModSystem
         api.Event.PlayerDisconnect += this._msgHandler.OnPlayerDisconnect;
         this._disposables.Add(() => api.Event.PlayerDisconnect -= this._msgHandler.OnPlayerDisconnect);
 
-        api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, this.onRunning);
+        if (this._config.WaypointSyncingEnabled)
+            api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, this.startWaypointSync);
+        else
+            this.Logger.Notification("Waypoint syncing disabled");
+
+        this._commands = new CommandsServer(
+            api, new(this.Mod.Info.ModID), this._config, new CommandsExecutor(
+                api, this.Logger, this._msgHandler, this._mapPiecesChannel
+            )
+        );
+        this._commands.Register();
 
         this.Logger.Notification($"Started with map DB path {Path.GetRelativePath(api.DataBasePath, mapDbPath)}");
     }
 
-    private void onRunning()
+    private void onConfigChanged(string propertyName)
     {
-        var worldMapManager = this._api.ModLoader.GetModSystem<WorldMapManager>();
-        var waypointLayer = worldMapManager?.MapLayers.OfType<WaypointMapLayer>().FirstOrDefault();
+        this._api.StoreModConfig(this._config, Constants.ConfigServer);
+
+        switch (propertyName)
+        {
+            case nameof(ConfigServer.WaypointSyncingEnabled):
+                if (this._config.WaypointSyncingEnabled) this.startWaypointSync();
+                else this.stopWaypointSync();
+                break;
+        }
+    }
+
+    private void startWaypointSync()
+    {
+        if (this._waypointHandler is not null) return;
+        var waypointLayer = this._api.GetWaypointMapLayer();
         if (waypointLayer is null)
         {
             this.Logger.Error("Failed to get waypoint map layer");
@@ -79,6 +109,14 @@ public class MapSyncServerModSystem : ModSystem
 
         this._waypointHandler = new(this._api, waypointLayer, this.Logger);
         this._disposables.Add(this._waypointHandler, () => this._waypointHandler = null);
+        this.Logger.Notification("Waypoint syncing started");
+    }
+
+    private void stopWaypointSync()
+    {
+        if (this._waypointHandler is null) return;
+        this._disposables.DisposeOf(this._waypointHandler);
+        this.Logger.Notification("Waypoint syncing stopped");
     }
 
     public override void Dispose()
@@ -87,75 +125,33 @@ public class MapSyncServerModSystem : ModSystem
         this.Logger.Notification("Destroyed");
     }
 
-    private class WaypointEventHandler : IDisposable
+    private sealed class CommandsExecutor(
+        ICoreServerAPI api,
+        ILogger logger,
+        ServerMessageHandler messageHandler,
+        ServerChunkedChannel<MapPiecesMessage> mapPiecesChannel
+    ) : CommandsServer.ICommandsServerExecutor
     {
-        private readonly CompositeDisposable _disposables = [];
-        private readonly ICoreServerAPI _api;
-        private readonly WaypointMapLayer _layer;
-        private readonly ServerWaypointHandler _handler;
-
-        private HashSet<string> _knownWps;
-
-        public WaypointEventHandler(ICoreServerAPI api, WaypointMapLayer layer, ILogger logger)
+        public bool TryCreateWaypointBackup(
+            [NotNullWhen(true)] out string? finalPath,
+            [NotNullWhen(false)] out string? error
+        )
         {
-            this._api = api;
-            this._layer = layer;
-            this._handler = new(api, layer, logger);
-
-            this._api.Event.GameWorldSave += this._handler.OnSave;
-            this._disposables.Add(() => this._api.Event.GameWorldSave -= this._handler.OnSave);
-
-            this._api.Event.PlayerReady += this._handler.OnPlayerJoined;
-            this._disposables.Add(() => this._api.Event.PlayerReady -= this._handler.OnPlayerJoined);
-
-            WaypointMapLayerOnCmdWayPointModifyPatch.MethodCalled += this._handler.OnModified;
-            this._disposables.Add(() => WaypointMapLayerOnCmdWayPointModifyPatch.MethodCalled -= this._handler.OnModified);
-
-            WaypointMapLayerResendWaypointsPatch.PreMethodCalled += this.onBeforeResend;
-            this._disposables.Add(() => WaypointMapLayerResendWaypointsPatch.PreMethodCalled -= this.onBeforeResend);
-
-            WaypointMapLayerResendWaypointsPatch.MethodCalled += this.onResend;
-            this._disposables.Add(() => WaypointMapLayerResendWaypointsPatch.MethodCalled -= this.onResend);
-
-            if (WaypointMapLayerOnLoadedPatch.Called) this._handler.OnLoaded();
-            else
+            var layer = api.GetWaypointMapLayer();
+            if (layer is null)
             {
-                WaypointMapLayerOnLoadedPatch.MethodCalled += this._handler.OnLoaded;
-                this._disposables.Add(() => WaypointMapLayerOnLoadedPatch.MethodCalled -= this._handler.OnLoaded);
+                finalPath = null;
+                error = "Failed to get waypoint map layer";
+                return false;
             }
 
-            this._knownWps = layer.Waypoints.Select(w => w.Guid).ToHashSet();
+            return new ServerWaypointHandler(api, layer, logger)
+                .TryCreateManualBackup(out finalPath, out error);
         }
 
-        private void onBeforeResend(IServerPlayer player)
-        {
-            // Make sure that all waypoints have a valid GUID.
-            foreach (var wp in this._layer.Waypoints)
-                wp.Guid ??= Guid.NewGuid().ToString();
-        }
-
-        private void onResend(IServerPlayer player)
-        {
-            var latestWps = this._layer.Waypoints
-                .Select(w => KeyValuePair.Create(w.Guid, w))
-                .ToDictionary();
-
-            var addedWps = latestWps
-                .ExceptBy(this._knownWps, w => w.Key)
-                .Select(kv => kv.Value)
-                .ToList();
-
-            var removedWps = this._knownWps
-                .Except(latestWps.Keys)
-                .ToList();
-
-            this._knownWps = latestWps.Keys.ToHashSet();
-
-            foreach (var wp in addedWps) this._knownWps.AddRange(this._handler.OnAdded(wp, player));
-            foreach (var wpId in removedWps)
-                this._knownWps.RemoveWhere(this._handler.OnRemoved(wpId, player).ToHashSet().Contains);
-        }
-
-        public void Dispose() => this._disposables.Dispose();
+        public long TotalBytesSent => mapPiecesChannel.SentBytesTotal;
+        public long TotalBytesReceived => mapPiecesChannel.ReceivedBytesTotal;
+        public long BacklogBytes => mapPiecesChannel.SendBytesLeft;
+        public IEnumerable<ServerMessageHandler.PlayerStats> PlayerMessageStats => messageHandler.Stats;
     }
 }

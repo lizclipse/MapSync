@@ -3,5 +3,31 @@
   "status_hud_send_rate": "Up - {0}/s",
   "status_hud_send_rate_with_total": "Up - {0}/s ({1})",
   "status_hud_receive_rate": "Down - {0}/s",
-  "status_hud_receive_rate_with_total": "Down - {0}/s ({1} - {2:N2})"
+  "status_hud_receive_rate_with_total": "Down - {0}/s ({1} - {2:N2})",
+
+  "cmd__desc": "Manage the server-side config for Map Sync",
+
+  "cmd_waypoints__desc": "Manage the server-side config for Map Sync",
+
+  "cmd_waypoints_status__desc": "Get the current state of waypoint syncing",
+  "cmd_waypoints_status__enabled": "Waypoint syncing is currently enabled",
+  "cmd_waypoints_status__disabled": "Waypoint syncing is currently disabled",
+
+  "cmd_waypoints_enable__desc": "Enable syncing of waypoints on this server",
+  "cmd_waypoints_enable__already": "Waypoint syncing is already enabled",
+  "cmd_waypoints_enable__done": "Enabled waypoint syncing",
+
+  "cmd_waypoints_disable__desc": "Disable syncing of waypoints on this server",
+  "cmd_waypoints_disable__info": "This will not delete any waypoints, including those that have been synced",
+  "cmd_waypoints_disable__already": "Waypoint syncing is already disabled",
+  "cmd_waypoints_disable__done": "Disabled waypoint syncing",
+
+  "cmd_waypoints_backup__desc": "Create a new backup of the entire waypoint database",
+  "cmd_waypoints_backup__info": "This will include all waypoints from all players and <i>will not</i> modify or delete any existing backups",
+  "cmd_waypoints_backup__created": "Created a new waypoint backup at {0}",
+  "cmd_waypoints_backup__failed": "An error occurred while creating the backup: {1}",
+
+  "cmd_stats__desc": "Outputs statistics that can be used to monitor this mod",
+  "cmd_stats__overview": "Since the server started we've sent {0}, received {1}, and currently have {2} still to send",
+  "cmd_stats__player": "Player {0} has been sent {p1:no pieces|1 piece|# pieces} and we have received {p2:no pieces|1 piece|# pieces}"
 }

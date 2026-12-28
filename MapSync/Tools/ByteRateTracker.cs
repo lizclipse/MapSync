@@ -6,6 +6,7 @@ namespace MapSync.Tools;
 
 public class ByteRateTracker : IDisposable
 {
+    public long Total { get; private set; }
     public int Period
     {
         get => this._avg.TimeConstant;
@@ -34,6 +35,7 @@ public class ByteRateTracker : IDisposable
     public void Transmitted(long bytes)
     {
         this._acc += bytes;
+        this.Total += bytes;
     }
 
     private void onPeriod(float dt)

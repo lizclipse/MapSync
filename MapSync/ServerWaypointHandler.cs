@@ -32,7 +32,9 @@ public class ServerWaypointHandler(
         if (!Extensions.ResendWaypointsMethodShimActive)
             this._logger.Error("Unable to find ResendWaypoints method in waypoint map layer");
 
-        this.createBackup();
+        // Since this mod messes with player waypoints it's worth backup them up beforehand so that
+        // they arent lost if something goes wrong (or if someone wishes to disable this system).
+        this.tryCreateBackup(out _, out _);
         this.loadMetadata();
         this.fullSync();
     }
@@ -107,6 +109,12 @@ public class ServerWaypointHandler(
         this.fullSync();
         this._layer.ResendWaypointsTo(player);
     }
+
+    public bool TryCreateManualBackup(
+        [NotNullWhen(true)] out string? finalPath,
+        [NotNullWhen(false)] out string? error
+    )
+        => this.tryCreateBackup(out finalPath, out error, $"waypoints-backup {DateTimeOffset.Now:yyyy-MM-dd HH-mm-ss}.json");
 
     private void loadMetadata()
     {
@@ -262,21 +270,35 @@ public class ServerWaypointHandler(
         return false;
     }
 
-    private void createBackup()
+    private bool tryCreateBackup(
+        [NotNullWhen(true)] out string? finalPath,
+        [NotNullWhen(false)] out string? error,
+        string name = "waypoints-backup.json"
+    )
     {
-        // Since this mod messes with player waypoints it's worth backup them up beforehand so that
-        // they arent lost if something goes wrong (or if someone wishes to disable this system).
-        var wpBackupPath = Path.Join(this._api.GetOrCreateModDataPath(), "waypoints-backup.json");
-        if (Path.Exists(wpBackupPath)) return;
+        var dataPath = this._api.GetOrCreateModDataPath();
+        var wpBackupPath = dataPath.AppendPath(name);
+        if (Path.Exists(wpBackupPath))
+        {
+            finalPath = null;
+            error = "Backup already exists";
+            return false;
+        }
 
         try
         {
             File.WriteAllText(wpBackupPath, JsonUtil.ToPrettyString(this._layer.Waypoints));
-            this._logger.Notification($"Wrote waypoints to backup path {wpBackupPath}");
+            this._logger.Notification($"Wrote waypoints to backup path {Path.GetRelativePath(dataPath, wpBackupPath)}");
+            finalPath = wpBackupPath;
+            error = null;
+            return true;
         }
         catch (Exception ex)
         {
             this._logger.Error($"Failed to backup waypoints: {ex}");
+            finalPath = null;
+            error = ex.ToString();
+            return false;
         }
     }
 

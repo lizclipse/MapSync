@@ -14,6 +14,18 @@ public class ServerMessageHandler : IAsyncServerSystem
 {
     public static readonly string Name = $"{Constants.Prefix}_{nameof(ServerMessageHandler)}";
 
+    public record struct PlayerStats(
+        IServerPlayerData Player,
+        long SentPieces,
+        long ReceivedPieces
+    );
+
+    public IEnumerable<PlayerStats> Stats => this._stats.Select(s => new PlayerStats(
+        this._api.PlayerData.GetPlayerDataByUid(s.Key),
+        s.Value.SentPieces,
+        s.Value.ReceivedPieces
+    ));
+
     private const int IntervalMs = 50;
     private const int MaxPiecesPerRead = 300;
     private const int MaxPiecesPerWrite = 100;
@@ -25,7 +37,7 @@ public class ServerMessageHandler : IAsyncServerSystem
     private readonly ServerMapDb _mapDb;
     private readonly ILogger _logger;
     private readonly ConcurrentQueue<object> _work = new();
-    private readonly Dictionary<string, PlayerStats> _stats = [];
+    private readonly Dictionary<string, PlayerStatsTracker> _stats = [];
 
     public ServerMessageHandler(
         ICoreServerAPI api,
@@ -179,7 +191,7 @@ public class ServerMessageHandler : IAsyncServerSystem
         this._work.Enqueue(new DeferredSend(pieces, playerUid));
     }
 
-    private PlayerStats stats(string playerUid)
+    private PlayerStatsTracker stats(string playerUid)
     {
         if (this._stats.TryGetValue(playerUid, out var stats)) return stats;
 
@@ -203,16 +215,10 @@ public class ServerMessageHandler : IAsyncServerSystem
     private record struct PieceRefreshSelection(IServerPlayer Player, Dictionary<ulong, byte[]> Positions);
     private record struct DeferredSend(MapPieces Pieces, string PlayerUid);
 
-    private class PlayerStats()
+    private class PlayerStatsTracker()
     {
         public long SentPieces { get; set; } = 0;
         public long ReceivedPieces { get; set; } = 0;
-
-        public void operator +=(PlayerStats other)
-        {
-            this.SentPieces += other.SentPieces;
-            this.ReceivedPieces += other.ReceivedPieces;
-        }
     }
 }
 

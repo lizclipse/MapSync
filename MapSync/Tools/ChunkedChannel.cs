@@ -20,6 +20,7 @@ public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TM
     public bool Compression { get; set; }
 
     public long SendBytesLeft => this._chunks.Sum(c => c.Message.Data.Length);
+    public long SentBytesTotal => this._rateSent.Total;
     public double SendRate => this._rateSent.Rate;
     public event Action? SentData;
     public event Action<long>? SendBytesLeftChanged;
@@ -29,8 +30,9 @@ public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TM
         remove { this._rateSent.Updated -= value; }
     }
 
-    public long ReceiveBytesLeft => this._messages.Values.Sum(m => m.Header?.RawSize ?? 0);
+    public long ReceiveUncompressedBytesLeft => this._messages.Values.Sum(m => m.Header?.RawSize ?? 0);
     public long ReceiveCompressedBytesLeft => this._messages.Values.Sum(m => m.Header?.TransmitSize ?? 0);
+    public long ReceivedBytesTotal => this._rateReceived.Total;
     public double ReceiveRate => this._rateReceived.Rate;
     public event Action? ReceivedData;
     public event Action<long, long>? ReceiveBytesLeftChanged;
@@ -142,7 +144,7 @@ public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TM
     private void processPartial(PartialMessage partialMsg)
     {
         this.ReceivedData?.Invoke();
-        this.ReceiveBytesLeftChanged?.Invoke(this.ReceiveBytesLeft, this.ReceiveCompressedBytesLeft);
+        this.ReceiveBytesLeftChanged?.Invoke(this.ReceiveUncompressedBytesLeft, this.ReceiveCompressedBytesLeft);
         if (!partialMsg.Complete) return;
         this._messages.Remove(partialMsg.Id);
         if (!ChunkedMessage.TryFromChunks(

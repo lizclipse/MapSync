@@ -43,7 +43,7 @@ public class StatusHudElement : HudElement
             this.recompose();
         }
     }
-    public double ReceiveBytesLeft
+    public double ReceiveUncompressedBytesLeft
     {
         get; set
         {
@@ -68,17 +68,17 @@ public class StatusHudElement : HudElement
 
     private readonly CompositeDisposable _disposables = [];
     private readonly ILogger _logger;
-    private readonly string _modId;
+    private readonly ModLang _lang;
     private readonly BitmapRef _syncingImg;
     private readonly GameTimer _debounceTimer;
     private long _lastActivityMs = 0;
 
     private static readonly string SettingsMinimapPositionKey = "minimapHudPosition";
 
-    public StatusHudElement(ICoreClientAPI capi, ILogger logger, string modId) : base(capi)
+    public StatusHudElement(ICoreClientAPI capi, ILogger logger, ModLang lang) : base(capi)
     {
         this._logger = logger;
-        this._modId = modId;
+        this._lang = lang;
         this._syncingImg = capi.Assets.Get(SyncingAssetLoc).ToBitmap(capi);
         this._disposables.Add(this._syncingImg);
         this._debounceTimer = new(capi) { Interval = DebounceCheckIntervalMs, Repeat = true };
@@ -131,19 +131,19 @@ public class StatusHudElement : HudElement
         var iconBounds = ElementBounds.FixedSize(EnumDialogArea.CenterMiddle, 20, 20);
         bgBounds.WithChild(iconBounds);
 
-        var txtUp = Lang.Get(
-            $"{this._modId}:status_hud_send_rate{(this.SendBytesLeft >= ShowBytesLeftMin ? "_with_total" : "")}",
+        var txtUp = this._lang.Get(
+            $"status_hud_send_rate{(this.SendBytesLeft >= ShowBytesLeftMin ? "_with_total" : "")}",
             this.SendRate.ToSizeFormat(),
             this.SendBytesLeft.ToSizeFormat()
         );
 
-        var txtDown = Lang.Get(
-            $"{this._modId}:status_hud_receive_rate{(this.ReceiveBytesLeft >= ShowBytesLeftMin ? "_with_total" : "")}",
+        var txtDown = this._lang.Get(
+            $"status_hud_receive_rate{(this.ReceiveUncompressedBytesLeft >= ShowBytesLeftMin ? "_with_total" : "")}",
             this.ReceiveRate.ToSizeFormat(),
-            this.ReceiveBytesLeft.ToSizeFormat(),
+            this.ReceiveCompressedBytesLeft.ToSizeFormat(),
             Extensions.DateSavingRate(
                 compressed: this.ReceiveCompressedBytesLeft,
-                uncompressed: this.ReceiveBytesLeft
+                uncompressed: this.ReceiveUncompressedBytesLeft
             )
         );
 
@@ -151,7 +151,7 @@ public class StatusHudElement : HudElement
             .AddShadedDialogBG(bgBounds, withTitleBar: false, strokeWidth: 0)
             .AddStaticCustomDraw(iconBounds, this.onSyncingImageDraw)
             .AddHoverText(
-                Lang.Get($"{this._modId}:status_hud_syncing_hover", txtUp, txtDown),
+                this._lang.Get("status_hud_syncing_hover", txtUp, txtDown),
                 CairoFont.WhiteDetailText(), 220, iconBounds.FlatCopy()
             )
             .Compose();

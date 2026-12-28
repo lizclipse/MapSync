@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.IO;
 using System.IO.Compression;
 using System.Linq;
 
@@ -32,8 +33,15 @@ public class ChunkedMessageHeader<T>
     /// The total size of the uncompressed data.
     /// </summary>
     [ProtoMember(4)]
-    public int Size { get; set; }
-
+    public int RawSize { get; set; }
+    /// <summary>
+    /// The size of the compressed data.
+    /// </summary>
+    /// <remarks>
+    /// If this message wasn't compressed then this will be identical to <see cref="RawSize" />.
+    /// </remarks>
+    [ProtoMember(5)]
+    public int TransmitSize { get; set; }
 }
 
 [ProtoContract]
@@ -68,23 +76,34 @@ public static class ChunkedMessage
         [NotNullWhen(true)] out ChunkedMessageHeader<T>? header,
         [NotNullWhen(true)] out ChunkedMessage<T>[]? chunks,
         [NotNullWhen(false)] out string? error,
+        out double dataSavingRate,
         bool compression = false
     )
     {
         var data = SerializerUtil.Serialize(message);
-        var size = data.Length;
+        var rawSize = data.Length;
+        var transmitSize = rawSize;
+        dataSavingRate = 0;
         if (compression)
         {
-            var cdata = new byte[BrotliEncoder.GetMaxCompressedLength(data.Length)];
-            if (!BrotliEncoder.TryCompress(data, cdata, out var _))
+            try
+            {
+                using var outputStream = new MemoryStream();
+                using var deflateStream = new DeflateStream(outputStream, CompressionMode.Compress);
+                deflateStream.Write(data);
+                deflateStream.Close();
+                data = outputStream.ToArray();
+
+                transmitSize = data.Length;
+                dataSavingRate = Extensions.DateSavingRate(compressed: transmitSize, uncompressed: rawSize);
+            }
+            catch (Exception ex)
             {
                 header = null;
                 chunks = null;
-                error = "Failed to compress data";
+                error = $"Failed to compress data: {ex}";
                 return false;
             }
-
-            data = cdata;
         }
 
         var msgId = Guid.CreateVersion7();
@@ -103,7 +122,8 @@ public static class ChunkedMessage
             Id = msgId,
             Compressed = compression,
             Total = chunks.Length,
-            Size = size,
+            RawSize = rawSize,
+            TransmitSize = transmitSize,
         };
         error = null;
         return true;
@@ -119,6 +139,7 @@ public static class ChunkedMessage
         var cnks = chunks.ToArray();
         cnks.Sort();
 
+        // It's best not to rely on the received sizes since we might not be able to trust them.
         var data = new byte[cnks.Sum(c => c.Data.Length)];
         int offset = 0;
         foreach (var ch in cnks)
@@ -129,15 +150,21 @@ public static class ChunkedMessage
 
         if (header.Compressed)
         {
-            var ucdata = new byte[header.Size];
-            if (!BrotliDecoder.TryDecompress(data, ucdata, out var _))
+            try
+            {
+                using var inputStream = new MemoryStream(data);
+                using var deflateStream = new DeflateStream(inputStream, CompressionMode.Decompress);
+                using var outputStream = new MemoryStream();
+                deflateStream.CopyTo(outputStream);
+                deflateStream.Close();
+                data = outputStream.ToArray();
+            }
+            catch (Exception ex)
             {
                 message = null;
-                error = $"Failed to decompress data for {header.Id}";
+                error = $"Failed to decompress data for {header.Id}: {ex}";
                 return false;
             }
-
-            data = ucdata;
         }
 
         try

@@ -8,6 +8,7 @@ using MapSync.Tools;
 
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
+using Vintagestory.API.MathTools;
 
 namespace MapSync;
 
@@ -33,7 +34,7 @@ public class MapSyncClientModSystem : ModSystem
     private DateTimeOffset _lastReconciliation;
     private Integrations.FastMap? _intgFastMap;
     private StatusHudElement? _statusHud;
-    private ValueLastSeen<ulong>? _receivedPieces;
+    private ValueLastSeen<FastVec2i>? _receivedPieces;
 
     public override void StartClientSide(ICoreClientAPI api)
     {
@@ -58,8 +59,9 @@ public class MapSyncClientModSystem : ModSystem
         this._mapPiecesChannel.ReceiveBytesLeftChanged += api.CreateMainThreadHandler(
             (long uncompressed, long compressed) =>
             {
-                this._statusHud?.ReceiveUncompressedBytesLeft = uncompressed;
-                this._statusHud?.ReceiveCompressedBytesLeft = compressed;
+                if (this._statusHud is null) return;
+                this._statusHud.ReceiveUncompressedBytesLeft = uncompressed;
+                this._statusHud.ReceiveCompressedBytesLeft = compressed;
             },
             "ReceivedData"
         );
@@ -191,8 +193,11 @@ public class MapSyncClientModSystem : ModSystem
 
     private void onPiecesSaved(MapPieces pieces)
     {
+        var seenCoords = pieces.Keys
+            .Where((key) => this._receivedPieces!.Remove(key))
+            .ToHashSet();
         var unseenPieces = pieces
-            .Where((kv) => !this._receivedPieces!.Remove(kv.Key.ToChunkIndex()))
+            .ExceptBy(seenCoords, (kv) => kv.Key)
             .ToDictionary();
         if (unseenPieces.Count == 0)
         {
@@ -210,13 +215,13 @@ public class MapSyncClientModSystem : ModSystem
         if (pieces.Count == 0) return;
         if (this._mapDb is null)
         {
-            this.Logger.Debug("Skipped saving new pieces due to missing map DB");
+            this.Logger.Warning("Skipped saving new pieces due to missing map DB");
             return;
         }
 
         // We listen to when new pieces are saved so we can forward them to the server automatically,
         // however we dont want that to happen here since these pieces came from there.
-        this._receivedPieces!.AddAll(pieces.Keys.Select(k => k.ToChunkIndex()));
+        this._receivedPieces!.AddAll(pieces.Keys);
 
         // Attempt to push thru Fast Map first if it's installed
         if (
@@ -235,7 +240,7 @@ public class MapSyncClientModSystem : ModSystem
         if (remotePoss is null) return;
         if (this._mapDb is null)
         {
-            this.Logger.Debug("Skipped handling piece selection due to missing map DB");
+            this.Logger.Warning("Skipped handling piece selection due to missing map DB");
             return;
         }
 

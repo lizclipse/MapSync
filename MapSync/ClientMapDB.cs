@@ -130,5 +130,5 @@ public class ClientMapDb : IDisposable
     private static readonly string ParamPosition = "@pos";
 
     private static readonly string ColumnData = "data";
-    private static readonly string ParamData = "@data";
+    // private static readonly string ParamData = "@data";
 }

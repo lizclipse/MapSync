@@ -25,7 +25,7 @@ public class ValueLastSeen<T> : IDisposable where T : notnull
     public void Add(T item)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        this._values.AddOrUpdate(item, now, (key, value) => now);
+        this._values[item] = now;
         this._expiryCheck.Start();
     }
 
@@ -33,7 +33,7 @@ public class ValueLastSeen<T> : IDisposable where T : notnull
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         foreach (var item in items)
-            this._values.AddOrUpdate(item, now, (key, value) => now);
+            this._values[item] = now;
         this._expiryCheck.Start();
     }
 
@@ -51,7 +51,11 @@ public class ValueLastSeen<T> : IDisposable where T : notnull
     }
 
     public bool Remove(T item)
-        => this._values.TryRemove(item, out _);
+    {
+        if (!this.Contains(item)) return false;
+        this._values.Remove(item);
+        return true;
+    }
 
     private void onCheck(float dt)
     {

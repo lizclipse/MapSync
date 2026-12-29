@@ -3,6 +3,7 @@ using System;
 using HarmonyLib;
 
 using Vintagestory.GameContent;
+using Vintagestory.ServerMods;
 
 namespace MapSync.Patches;
 
@@ -13,6 +14,7 @@ internal static class MapDbSetMapPiecesPatch
 
     internal static void Postfix(MapPieces pieces)
     {
-        MethodCalled?.Invoke(pieces);
+        // Code outside may clear the dict, so we need a copy to throw at event handlers.
+        MethodCalled?.Invoke(pieces.ShallowClone());
     }
 }

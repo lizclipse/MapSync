@@ -19,6 +19,7 @@ public class ServerCommands(
         long TotalBytesSent { get; }
         long TotalBytesReceived { get; }
         long BacklogBytes { get; }
+        long? DbSize { get; }
         IEnumerable<ServerMessageHandler.PlayerStats> PlayerMessageStats { get; }
     }
 
@@ -106,28 +107,34 @@ public class ServerCommands(
 
     private TextCommandResult onStats(TextCommandCallingArgs args)
     {
-        var overview = this.l(args,
+        var txt = new StringBuilder(this.l(args,
             "cmd_stats__overview",
             this._executor.TotalBytesSent.ToSizeFormat(),
             this._executor.TotalBytesReceived.ToSizeFormat(),
             this._executor.BacklogBytes.ToSizeFormat()
-        );
+        ));
 
-        var playerMsgStats = this._executor.PlayerMessageStats;
-        if (!playerMsgStats.Any()) return TextCommandResult.Success(overview);
-
-        var strBuilder = new StringBuilder(overview);
-        strBuilder.AppendLine();
-        foreach (var stats in playerMsgStats)
+        if (this._executor.DbSize is long dbSize)
         {
-            strBuilder.AppendLine();
-            strBuilder.Append(this.l(args,
-                "cmd_stats__player",
-                stats.Player.LastKnownPlayername, stats.SentPieces, stats.ReceivedPieces
-            ));
+            txt.AppendLine();
+            txt.Append(this.l(args, "cmd_stats__db_size", dbSize.ToSizeFormat()));
         }
 
-        return TextCommandResult.Success(strBuilder.ToString());
+        var playerMsgStats = this._executor.PlayerMessageStats;
+        if (playerMsgStats.Any())
+        {
+            txt.AppendLine();
+            foreach (var stats in playerMsgStats)
+            {
+                txt.AppendLine();
+                txt.Append(this.l(args,
+                    "cmd_stats__player",
+                    stats.Player.LastKnownPlayername, stats.SentPieces, stats.ReceivedPieces
+                ));
+            }
+        }
+
+        return TextCommandResult.Success(txt.ToString());
     }
 
     private string l(TextCommandCallingArgs cmdArgs, string key, params object[] args)

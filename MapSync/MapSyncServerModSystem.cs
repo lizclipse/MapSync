@@ -66,7 +66,7 @@ public class MapSyncServerModSystem : ModSystem
 
         this._commands = new ServerCommands(
             api, new(this.Mod.Info.ModID), this._config, new CommandExecutor(
-                api, this.Logger, this._msgHandler, this._mapPiecesChannel
+                api, this.Logger, this._msgHandler, this._mapPiecesChannel, mapDbPath
             )
         );
         this._commands.Register();
@@ -119,7 +119,8 @@ public class MapSyncServerModSystem : ModSystem
         ICoreServerAPI api,
         ILogger logger,
         ServerMessageHandler messageHandler,
-        ServerChunkedChannel<MapPiecesMessage> mapPiecesChannel
+        ServerChunkedChannel<MapPiecesMessage> mapPiecesChannel,
+        string mapDbPath
     ) : ServerCommands.IExecutor
     {
         public bool TryCreateWaypointBackup(
@@ -143,5 +144,21 @@ public class MapSyncServerModSystem : ModSystem
         public long TotalBytesReceived => mapPiecesChannel.ReceivedBytesTotal;
         public long BacklogBytes => mapPiecesChannel.SendBytesLeft;
         public IEnumerable<ServerMessageHandler.PlayerStats> PlayerMessageStats => messageHandler.Stats;
+
+        public long? DbSize
+        {
+            get
+            {
+                try
+                {
+                    return new FileInfo(mapDbPath).Length;
+                }
+                catch (Exception ex)
+                {
+                    logger.Warning($"Unable to get db info: {ex}");
+                    return null;
+                }
+            }
+        }
     }
 }

@@ -29,5 +29,6 @@
 
   "cmd_stats__desc": "Outputs statistics that can be used to monitor this mod",
   "cmd_stats__overview": "Since the server started we've sent {0}, received {1}, and currently have {2} still to send",
+  "cmd_stats__db_size": "Server map database is currently {0}",
   "cmd_stats__player": "Player {0} has been sent {p1:no pieces|1 piece|# pieces} and we have received {p2:no pieces|1 piece|# pieces}"
 }

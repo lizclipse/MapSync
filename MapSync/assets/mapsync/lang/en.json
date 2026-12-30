@@ -1,9 +1,9 @@
 {
   "status_hud_syncing_hover": "Map is currently syncing...\n{0}\n{1}",
-  "status_hud_send_rate": "Up - {0}/s",
-  "status_hud_send_rate_with_total": "Up - {0}/s ({1})",
-  "status_hud_receive_rate": "Down - {0}/s",
-  "status_hud_receive_rate_with_total": "Down - {0}/s ({1} - {2:N2})",
+  "status_hud_send_rate": "Up     =&gt; {0}/s",
+  "status_hud_send_rate_with_total": "Up     =&gt; {0}/s ({1})",
+  "status_hud_receive_rate": "Down =&gt; {0}/s",
+  "status_hud_receive_rate_with_total": "Down =&gt; {0}/s ({1} - {2:N2})",
 
   "cmd__desc": "Manage the server-side config for Map Sync",
 

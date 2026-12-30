@@ -5,8 +5,8 @@ namespace MapSync;
 public class StatusHudElement : HudElement
 {
     public override bool Focusable => false;
-    public override double DrawOrder => 0.2;
-    public override double InputOrder => 2;
+    public override double DrawOrder => 0.08; // Just above the HUD map
+    public override double InputOrder => 0.6; // Just below the HUD map
 
     public double SendRate
     {
@@ -142,7 +142,7 @@ public class StatusHudElement : HudElement
         this.SingleComposer = this.capi.Gui.CreateCompo($"{Constants.Prefix} Status", dialogBounds)
             .AddShadedDialogBG(bgBounds, withTitleBar: false, strokeWidth: 0)
             .AddStaticCustomDraw(iconBounds, this.onSyncingImageDraw)
-            .AddHoverText(
+            .AddAutoSizeHoverText(
                 this._lang.Get("status_hud_syncing_hover", txtUp, txtDown),
                 CairoFont.WhiteDetailText(), 220, iconBounds.FlatCopy()
             )

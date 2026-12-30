@@ -11,6 +11,8 @@ public class ServerCommands(
 {
     public interface IExecutor
     {
+        int TotalWaypoints { get; }
+        int TotalWaypointsPerPlayer { get; }
         bool TryCreateWaypointBackup(
             [NotNullWhen(true)] out string? finalPath,
             [NotNullWhen(false)] out string? error
@@ -74,7 +76,10 @@ public class ServerCommands(
 
     private TextCommandResult onWaypointsStatus(TextCommandCallingArgs args)
         => TextCommandResult.Success(this._config.WaypointSyncingEnabled
-            ? this.l(args, "cmd_waypoints_status__enabled")
+            ? this.l(args,
+                "cmd_waypoints_status__enabled",
+                this._executor.TotalWaypoints, this._executor.TotalWaypointsPerPlayer
+            )
             : this.l(args, "cmd_waypoints_status__disabled"));
 
     private TextCommandResult onWaypointsEnable(TextCommandCallingArgs args)

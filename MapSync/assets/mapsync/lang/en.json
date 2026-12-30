@@ -10,7 +10,7 @@
   "cmd_waypoints__desc": "Manage the server-side config for Map Sync",
 
   "cmd_waypoints_status__desc": "Get the current state of waypoint syncing",
-  "cmd_waypoints_status__enabled": "Waypoint syncing is currently enabled",
+  "cmd_waypoints_status__enabled": "Waypoint syncing is currently enabled\n    -&gt; {p0:No waypoints|1 waypoint|# waypoints} currently being synced{p1:| (# per player)}",
   "cmd_waypoints_status__disabled": "Waypoint syncing is currently disabled",
 
   "cmd_waypoints_enable__desc": "Enable syncing of waypoints on this server",

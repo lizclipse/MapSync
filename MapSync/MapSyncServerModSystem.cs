@@ -123,6 +123,10 @@ public class MapSyncServerModSystem : ModSystem
         string mapDbPath
     ) : ServerCommands.IExecutor
     {
+        public int TotalWaypoints => api.GetWaypointMapLayer()?.Waypoints.Count ?? 0;
+        public int TotalWaypointsPerPlayer => api.World.AllPlayers.Length == 0
+            ? 0 : this.TotalWaypoints / api.World.AllPlayers.Length;
+
         public bool TryCreateWaypointBackup(
             [NotNullWhen(true)] out string? finalPath,
             [NotNullWhen(false)] out string? error

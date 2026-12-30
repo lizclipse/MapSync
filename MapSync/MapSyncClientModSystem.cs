@@ -224,8 +224,7 @@ public class MapSyncClientModSystem : ModSystem
 
     private void onPieceSelectionMsg(PieceSelectionMessage pieceSelectionMsg)
     {
-        var remotePoss = pieceSelectionMsg.Positions;
-        if (remotePoss is null) return;
+        var remotePoss = pieceSelectionMsg.Positions ?? [];
         if (this._mapDb is null)
         {
             this.Logger.Warning("Skipped handling piece selection due to missing map DB");

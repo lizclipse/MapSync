@@ -56,7 +56,7 @@ public class StatusHudElement : HudElement
 
     private const float DebounceTimeMs = 2_000;
     private const int DebounceCheckIntervalMs = 200;
-    private const int ShowBytesLeftMin = 10 * 1024 * 1024; // 10MiB
+    private const int ShowBytesLeftMin = 1 * 1024 * 1024; // 1MiB
 
     private readonly CompositeDisposable _disposables = [];
     private readonly ILogger _logger;
@@ -130,7 +130,7 @@ public class StatusHudElement : HudElement
         );
 
         var txtDown = this._lang.Get(
-            $"status_hud_receive_rate{(this.ReceiveUncompressedBytesLeft >= ShowBytesLeftMin ? "_with_total" : "")}",
+            $"status_hud_receive_rate{(this.ReceiveCompressedBytesLeft >= ShowBytesLeftMin ? "_with_total" : "")}",
             this.ReceiveRate.ToSizeFormat(),
             this.ReceiveCompressedBytesLeft.ToSizeFormat(),
             Extensions.DateSavingRate(

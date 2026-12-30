@@ -138,7 +138,7 @@ public class ServerMessageHandler : IAsyncServerSystem
     private void tickRequestSelection(IServerPlayer player, long? updatedAfter)
     {
         var positions = this._mapDb.ListMapPiecePositions(updatedAfter);
-        if (positions.Count == 0)
+        if (positions.Count == 0 && updatedAfter is not null)
         {
             this._logger.VerboseDebug(
                 $"{LogPrefix} Requested selection from {player.PlayerName} was empty, skipping"

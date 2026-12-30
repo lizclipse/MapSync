@@ -73,9 +73,10 @@ public class ServerMapDb(ILogger logger) : SQLiteDBConnection(logger)
                     ({ParamPosition}, {ParamData}, {ParamHash}, {ParamSourcePlayerUid}, {ParamLastUpdated})
                 ON CONFLICT({ColumnPosition}) DO UPDATE SET
                     {ColumnData} = {ParamData},
+                    {ColumnHash} = {ParamHash},
                     {ColumnSourcePlayerUid} = {ParamSourcePlayerUid},
                     {ColumnLastUpdated} = {ParamLastUpdated}
-                WHERE {ColumnData} != {ParamData}
+                WHERE {ColumnHash} != {ParamHash}
             """,
             Parameters = {
                 { ParamPosition, SqliteType.Integer, 8 },

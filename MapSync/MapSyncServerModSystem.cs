@@ -64,11 +64,9 @@ public class MapSyncServerModSystem : ModSystem
         else
             this.Logger.Notification("Waypoint syncing disabled");
 
-        this._commands = new ServerCommands(
-            api, new(this.Mod.Info.ModID), this._config, new CommandExecutor(
-                api, this.Logger, this._msgHandler, this._mapPiecesChannel, mapDbPath
-            )
-        );
+        this._commands = new(api, new(this.Mod.Info.ModID), this._config, new CommandExecutor(
+            api, this.Logger, this._msgHandler, this._mapPiecesChannel, mapDbPath
+        ));
         this._commands.Register();
 
         this.Logger.Notification($"Started with map DB path {Path.GetRelativePath(api.DataBasePath, mapDbPath)}");

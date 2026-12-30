@@ -16,6 +16,7 @@ public class MapSyncClientModSystem : ModSystem
     private IClientNetworkChannel _channel = null!;
     private ClientChunkedChannel<MapPiecesMessage> _mapPiecesChannel = null!;
     private ClientChunkedChannel<PieceSelectionMessage> _pieceSelectionChannel = null!;
+    private ClientCommands? _commands;
     private GameTimer? _channelTickTimer;
     private ClientMapDb? _mapDb;
     private GameTimer? _reconciliationTimer;
@@ -99,6 +100,11 @@ public class MapSyncClientModSystem : ModSystem
         {
             this.Logger.Error($"Failed to load status HUD textures: {ex}");
         }
+
+        this._commands = new(api, new(this.ModId), new CommandExecutor(
+            api, this.Logger, this._mapPiecesChannel
+        ));
+        this._commands.Register();
 
         this.Logger.Notification("Started");
     }
@@ -286,5 +292,35 @@ public class MapSyncClientModSystem : ModSystem
     {
         this._disposables.Dispose();
         this.Logger.Notification("Destroyed");
+    }
+
+    private sealed class CommandExecutor(
+        ICoreClientAPI api,
+        ILogger logger,
+        ClientChunkedChannel<MapPiecesMessage> mapPiecesChannel
+    ) : ClientCommands.IExecutor
+    {
+        public long TotalBytesSent => mapPiecesChannel.SentBytesTotal;
+        public long TotalBytesReceived => mapPiecesChannel.ReceivedBytesTotal;
+        public long BacklogBytes => mapPiecesChannel.SendBytesLeft;
+
+        public long? DbSize
+        {
+            get
+            {
+                try
+                {
+                    return new FileInfo(api
+                        .GetOrCreateDataPath("Maps")
+                        .AppendPath(api.World.SavegameIdentifier + ".db")
+                    ).Length;
+                }
+                catch (Exception ex)
+                {
+                    logger.Warning($"Unable to get db info: {ex}");
+                    return null;
+                }
+            }
+        }
     }
 }

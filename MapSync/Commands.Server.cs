@@ -7,7 +7,7 @@ public class ServerCommands(
     ModLang lang,
     ConfigServer config,
     ServerCommands.IExecutor executor
-)
+) : Commands
 {
     public interface IExecutor
     {
@@ -25,18 +25,25 @@ public class ServerCommands(
         IEnumerable<ServerMessageHandler.PlayerStats> PlayerMessageStats { get; }
     }
 
+    protected override ModLang Lang => lang;
+
     private readonly ICoreServerAPI _api = api;
-    private readonly ModLang _lang = lang;
     private readonly ConfigServer _config = config;
     private readonly IExecutor _executor = executor;
 
-    public void Register()
+    public override void Register()
     {
-        var l = this._lang;
+        var l = this.Lang;
         var parsers = this._api.ChatCommands.Parsers;
-        this._api.ChatCommands.GetOrCreate("mapsync")
+        this._api.ChatCommands.GetOrCreate(Constants.Command)
             .WithDescription(l.K("cmd__desc"))
             .RequiresPrivilege(Privilege.chat)
+
+            .BeginSubCommand("stats")
+                .WithDescription(l.K("cmd_stats__desc"))
+                .RequiresPrivilege(Privilege.controlserver)
+                .HandleWith(this.onStats)
+            .EndSubCommand()
 
             .BeginSubCommand("waypoints")
                 .WithDescription(l.K("cmd_waypoints__desc"))
@@ -65,13 +72,39 @@ public class ServerCommands(
                 .EndSubCommand()
             .EndSubCommand()
 
-            .BeginSubCommand("stats")
-                .WithDescription(l.K("cmd_stats__desc"))
-                .RequiresPrivilege(Privilege.controlserver)
-                .HandleWith(this.onStats)
-            .EndSubCommand()
-
             .Validate();
+    }
+
+    private TextCommandResult onStats(TextCommandCallingArgs args)
+    {
+        var txt = new StringBuilder(this.l(args,
+            "cmd_stats__overview",
+            this._executor.TotalBytesSent.ToSizeFormat(),
+            this._executor.TotalBytesReceived.ToSizeFormat(),
+            this._executor.BacklogBytes.ToSizeFormat()
+        ));
+
+        if (this._executor.DbSize is long dbSize)
+        {
+            txt.AppendLine();
+            txt.Append(this.l(args, "cmd_stats__db_size", dbSize.ToSizeFormat()));
+        }
+
+        var playerMsgStats = this._executor.PlayerMessageStats;
+        if (playerMsgStats.Any())
+        {
+            txt.AppendLine();
+            foreach (var stats in playerMsgStats)
+            {
+                txt.AppendLine();
+                txt.Append(this.l(args,
+                    "cmd_stats__player",
+                    stats.Player.LastKnownPlayername, stats.SentPieces, stats.ReceivedPieces
+                ));
+            }
+        }
+
+        return TextCommandResult.Success(txt.ToString());
     }
 
     private TextCommandResult onWaypointsStatus(TextCommandCallingArgs args)
@@ -109,39 +142,4 @@ public class ServerCommands(
                 this.l(args, "cmd_waypoints_backup__failed", error),
                 "waypoints_backup__failed"
             );
-
-    private TextCommandResult onStats(TextCommandCallingArgs args)
-    {
-        var txt = new StringBuilder(this.l(args,
-            "cmd_stats__overview",
-            this._executor.TotalBytesSent.ToSizeFormat(),
-            this._executor.TotalBytesReceived.ToSizeFormat(),
-            this._executor.BacklogBytes.ToSizeFormat()
-        ));
-
-        if (this._executor.DbSize is long dbSize)
-        {
-            txt.AppendLine();
-            txt.Append(this.l(args, "cmd_stats__db_size", dbSize.ToSizeFormat()));
-        }
-
-        var playerMsgStats = this._executor.PlayerMessageStats;
-        if (playerMsgStats.Any())
-        {
-            txt.AppendLine();
-            foreach (var stats in playerMsgStats)
-            {
-                txt.AppendLine();
-                txt.Append(this.l(args,
-                    "cmd_stats__player",
-                    stats.Player.LastKnownPlayername, stats.SentPieces, stats.ReceivedPieces
-                ));
-            }
-        }
-
-        return TextCommandResult.Success(txt.ToString());
-    }
-
-    private string l(TextCommandCallingArgs cmdArgs, string key, params object[] args)
-        => this._lang.GetL(cmdArgs.GetLangCode(), key, args);
 }

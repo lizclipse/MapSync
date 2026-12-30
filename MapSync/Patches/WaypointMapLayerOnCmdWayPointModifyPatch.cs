@@ -1,11 +1,4 @@
-using System;
-using System.Linq;
-
 using HarmonyLib;
-
-using Vintagestory.API.Common;
-using Vintagestory.API.Server;
-using Vintagestory.GameContent;
 
 namespace MapSync.Patches;
 

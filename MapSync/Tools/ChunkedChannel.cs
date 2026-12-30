@@ -1,14 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
-using System.Linq;
-using System.Threading;
-
-using MapSync.Data;
-
-using Vintagestory.API.Common;
-using Vintagestory.API.Server;
-
 namespace MapSync.Tools;
 
 public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TMessage : class

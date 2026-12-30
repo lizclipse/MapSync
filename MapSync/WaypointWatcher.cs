@@ -1,18 +1,6 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-
-using MapSync.Patches;
-using MapSync.Tools;
-
-using Vintagestory.API.Common;
-using Vintagestory.API.Server;
-using Vintagestory.API.Util;
-using Vintagestory.GameContent;
-
 namespace MapSync;
 
-public class WaypointEventHandler : IDisposable
+public class WaypointWatcher : IDisposable
 {
     private readonly CompositeDisposable _disposables = [];
     private readonly ICoreServerAPI _api;
@@ -21,7 +9,7 @@ public class WaypointEventHandler : IDisposable
 
     private HashSet<string> _knownWps;
 
-    public WaypointEventHandler(ICoreServerAPI api, WaypointMapLayer layer, ILogger logger)
+    public WaypointWatcher(ICoreServerAPI api, WaypointMapLayer layer, ILogger logger)
     {
         this._api = api;
         this._layer = layer;

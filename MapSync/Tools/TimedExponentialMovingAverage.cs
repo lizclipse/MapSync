@@ -1,5 +1,3 @@
-using System;
-
 namespace MapSync.Tools;
 
 // Derived from https://en.wikipedia.org/wiki/Exponential_smoothing#Time_constant

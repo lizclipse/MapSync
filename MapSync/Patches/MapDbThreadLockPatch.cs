@@ -1,10 +1,6 @@
-using System.Collections.Generic;
 using System.Reflection;
-using System.Threading;
 
 using HarmonyLib;
-
-using Vintagestory.GameContent;
 
 namespace MapSync.Patches;
 

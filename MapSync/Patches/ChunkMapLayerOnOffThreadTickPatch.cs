@@ -3,8 +3,6 @@ using System.Runtime.CompilerServices;
 
 using HarmonyLib;
 
-using Vintagestory.GameContent;
-
 namespace MapSync.Patches;
 
 // The core game seems to not implement this correctly, so this is a patch to fix that behaviour

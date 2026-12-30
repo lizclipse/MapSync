@@ -1,13 +1,6 @@
-using System;
-using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
-using System.IO;
 using System.IO.Compression;
-using System.Linq;
 
 using ProtoBuf;
-
-using Vintagestory.API.Util;
 
 namespace MapSync.Data;
 

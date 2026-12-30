@@ -1,23 +1,15 @@
-using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
-using System.Linq;
 using System.Text;
-
-using MapSync.Tools;
-
-using Vintagestory.API.Common;
-using Vintagestory.API.Server;
 
 namespace MapSync;
 
-public class CommandsServer(
+public class ServerCommands(
     ICoreServerAPI api,
     ModLang lang,
     ConfigServer config,
-    CommandsServer.ICommandsServerExecutor executor
+    ServerCommands.IExecutor executor
 )
 {
-    public interface ICommandsServerExecutor
+    public interface IExecutor
     {
         bool TryCreateWaypointBackup(
             [NotNullWhen(true)] out string? finalPath,
@@ -33,13 +25,13 @@ public class CommandsServer(
     private readonly ICoreServerAPI _api = api;
     private readonly ModLang _lang = lang;
     private readonly ConfigServer _config = config;
-    private readonly ICommandsServerExecutor _executor = executor;
+    private readonly IExecutor _executor = executor;
 
     public void Register()
     {
         var l = this._lang;
         var parsers = this._api.ChatCommands.Parsers;
-        this._api.ChatCommands.Create("mapsync")
+        this._api.ChatCommands.GetOrCreate("mapsync")
             .WithDescription(l.K("cmd__desc"))
             .RequiresPrivilege(Privilege.chat)
 

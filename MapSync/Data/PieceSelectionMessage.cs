@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-
 using ProtoBuf;
 
 namespace MapSync.Data;

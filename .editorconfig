@@ -87,6 +87,9 @@ dotnet_code_quality_unused_parameters = all:suggestion
 # Suppression preferences
 dotnet_remove_unnecessary_suppression_exclusions = none
 
+# Diagnostics
+dotnet_diagnostic.IDE0005.severity = warning
+
 #### C# Coding Conventions ####
 [*.cs]
 

@@ -1,11 +1,3 @@
-using System;
-using System.Linq;
-
-using MapSync.Data;
-
-using Vintagestory.API.Common;
-using Vintagestory.API.Server;
-
 namespace MapSync.Tools;
 
 public class ServerChunkedChannel<T> : ChunkedChannel<T, IServerPlayer> where T : class

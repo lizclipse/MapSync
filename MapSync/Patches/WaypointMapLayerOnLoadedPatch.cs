@@ -1,8 +1,4 @@
-using System;
-
 using HarmonyLib;
-
-using Vintagestory.GameContent;
 
 namespace MapSync.Patches;
 

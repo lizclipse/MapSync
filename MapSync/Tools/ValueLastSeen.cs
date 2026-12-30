@@ -1,9 +1,4 @@
-using System;
 using System.Collections.Concurrent;
-using System.Collections.Generic;
-
-using Vintagestory.API.Common;
-using Vintagestory.API.Util;
 
 namespace MapSync.Tools;
 

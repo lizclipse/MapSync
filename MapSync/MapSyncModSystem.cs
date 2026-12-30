@@ -1,11 +1,4 @@
-﻿using System.Linq;
-
-using HarmonyLib;
-
-using MapSync.Data;
-using MapSync.Tools;
-
-using Vintagestory.API.Common;
+﻿using HarmonyLib;
 
 namespace MapSync;
 

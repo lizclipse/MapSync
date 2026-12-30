@@ -1,12 +1,4 @@
-using System;
-
 using Cairo;
-
-using MapSync.Tools;
-
-using Vintagestory.API.Client;
-using Vintagestory.API.Common;
-using Vintagestory.API.Config;
 
 namespace MapSync;
 

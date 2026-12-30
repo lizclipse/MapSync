@@ -1,7 +1,3 @@
-using System;
-
-using Vintagestory.API.Common;
-
 namespace MapSync.Tools;
 
 public class ByteRateTracker : IDisposable

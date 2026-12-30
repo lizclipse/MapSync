@@ -1,5 +1,3 @@
-using Vintagestory.API.Config;
-
 namespace MapSync.Tools;
 
 public class ModLang(string modId)

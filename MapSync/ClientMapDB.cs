@@ -1,17 +1,7 @@
-using System;
-using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
-using System.Linq;
 using System.Reflection;
 using System.Security.Cryptography;
 
-using MapSync.Patches;
-using MapSync.Tools;
-
 using Microsoft.Data.Sqlite;
-
-using Vintagestory.API.Common;
-using Vintagestory.GameContent;
 
 namespace MapSync;
 

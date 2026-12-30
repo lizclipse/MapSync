@@ -1,13 +1,3 @@
-using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
-using System.IO;
-
-using MapSync.Data;
-using MapSync.Tools;
-
-using Vintagestory.API.Common;
-using Vintagestory.API.Server;
-
 namespace MapSync;
 
 public class MapSyncServerModSystem : ModSystem
@@ -23,8 +13,8 @@ public class MapSyncServerModSystem : ModSystem
     private ServerMessageHandler? _msgHandler;
     private ServerChunkedChannel<MapPiecesMessage>? _mapPiecesChannel;
     private ServerChunkedChannel<PieceSelectionMessage>? _pieceSelectionChannel;
-    private WaypointEventHandler? _waypointHandler;
-    private CommandsServer? _commands;
+    private WaypointWatcher? _waypointWatcher;
+    private ServerCommands? _commands;
 
     public override void StartServerSide(ICoreServerAPI api)
     {
@@ -74,8 +64,8 @@ public class MapSyncServerModSystem : ModSystem
         else
             this.Logger.Notification("Waypoint syncing disabled");
 
-        this._commands = new CommandsServer(
-            api, new(this.Mod.Info.ModID), this._config, new CommandsExecutor(
+        this._commands = new ServerCommands(
+            api, new(this.Mod.Info.ModID), this._config, new CommandExecutor(
                 api, this.Logger, this._msgHandler, this._mapPiecesChannel
             )
         );
@@ -99,7 +89,7 @@ public class MapSyncServerModSystem : ModSystem
 
     private void startWaypointSync()
     {
-        if (this._waypointHandler is not null) return;
+        if (this._waypointWatcher is not null) return;
         var waypointLayer = this._api.GetWaypointMapLayer();
         if (waypointLayer is null)
         {
@@ -107,15 +97,15 @@ public class MapSyncServerModSystem : ModSystem
             return;
         }
 
-        this._waypointHandler = new(this._api, waypointLayer, this.Logger);
-        this._disposables.Add(this._waypointHandler, () => this._waypointHandler = null);
+        this._waypointWatcher = new(this._api, waypointLayer, this.Logger);
+        this._disposables.Add(this._waypointWatcher, () => this._waypointWatcher = null);
         this.Logger.Notification("Waypoint syncing started");
     }
 
     private void stopWaypointSync()
     {
-        if (this._waypointHandler is null) return;
-        this._disposables.DisposeOf(this._waypointHandler);
+        if (this._waypointWatcher is null) return;
+        this._disposables.DisposeOf(this._waypointWatcher);
         this.Logger.Notification("Waypoint syncing stopped");
     }
 
@@ -125,12 +115,12 @@ public class MapSyncServerModSystem : ModSystem
         this.Logger.Notification("Destroyed");
     }
 
-    private sealed class CommandsExecutor(
+    private sealed class CommandExecutor(
         ICoreServerAPI api,
         ILogger logger,
         ServerMessageHandler messageHandler,
         ServerChunkedChannel<MapPiecesMessage> mapPiecesChannel
-    ) : CommandsServer.ICommandsServerExecutor
+    ) : ServerCommands.IExecutor
     {
         public bool TryCreateWaypointBackup(
             [NotNullWhen(true)] out string? finalPath,

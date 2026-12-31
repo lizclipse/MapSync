@@ -1,5 +1,5 @@
 {
-  "status_hud_syncing_hover": "Map is currently syncing...\n{0}\n{1}",
+  "status_hud_syncing_hover": "Map is currently syncing...",
   "status_hud_send_rate": "Up     =&gt; {0}/s",
   "status_hud_send_rate_with_total": "Up     =&gt; {0}/s ({1})",
   "status_hud_receive_rate": "Down =&gt; {0}/s",

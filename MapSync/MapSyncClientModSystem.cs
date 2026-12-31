@@ -91,16 +91,6 @@ public class MapSyncClientModSystem : ModSystem
         // fully started and loaded everything.
         api.Event.RegisterCallback(this.onFirstTick, 1);
 
-        try
-        {
-            this._statusHud = new(this._api, this.Logger, new(this.ModId));
-            this._disposables.Add(this._statusHud, () => this._statusHud = null);
-        }
-        catch (Exception ex)
-        {
-            this.Logger.Error($"Failed to load status HUD textures: {ex}");
-        }
-
         this._commands = new(api, new(this.ModId), new CommandExecutor(
             api, this.Logger, this._mapPiecesChannel
         ));
@@ -168,6 +158,16 @@ public class MapSyncClientModSystem : ModSystem
         this._reconciliationTimer?.Start();
         this._channelTickTimer?.Start();
         this.Logger.Notification("Requested full map DB update");
+
+        try
+        {
+            this._statusHud = new(this._api, this.Logger, new(this.ModId));
+            this._disposables.Add(this._statusHud, () => this._statusHud = null);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.Error($"Failed to create status HUD: {ex}");
+        }
     }
 
     private void onChannelTick(float dt)

@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-
 using Cairo;
 
 namespace MapSync;
@@ -115,7 +113,7 @@ public class StatusHudElement : HudElement
     }
 
     private void onMapDialogOpened()
-        => this.compose();
+        => this.capi.Event.RegisterCallback((_) => this.compose(), 1);
 
     private void onSettingsChange(int minimapPosition)
         => this.compose();
@@ -141,7 +139,7 @@ public class StatusHudElement : HudElement
         );
 
         this.SingleComposer
-            .GetHoverText(Key_HoverText)
+            .GetHoverText(KeyHoverText)
             .SetNewText(string.Join("\n", [txtMain, txtUp, txtDown]));
     }
 
@@ -157,40 +155,54 @@ public class StatusHudElement : HudElement
         };
         var rescale = 1.0 / RuntimeEnv.GUIScale;
         var offset = IconSize + (IconPadding * 2);
-        var topOffset = this._mapDialog.DialogType == EnumDialogType.Dialog
-            ? GuiStyle.TitleBarHeight : 0;
-        switch (this.capi.Settings.Int[SettingsMinimapPositionKey])
+        var isHud = this._mapDialog.DialogType == EnumDialogType.HUD;
+        if (isHud)
         {
-            case 1: // Left Top
-                dialogBounds.fixedX = 0;
-                dialogBounds.fixedY = topOffset;
-                break;
-            case 2: // Left Bottom
-                dialogBounds.fixedX = 0;
-                dialogBounds.fixedY = (mapBounds.InnerHeight * rescale) - offset;
-                break;
-            case 3: // Right Bottom
-                dialogBounds.fixedX = (mapBounds.InnerWidth * rescale) - offset;
-                dialogBounds.fixedY = (mapBounds.InnerHeight * rescale) - offset;
-                break;
-            default: // Right top
-                dialogBounds.fixedX = (mapBounds.InnerWidth * rescale) - offset;
-                dialogBounds.fixedY = topOffset;
-                break;
+            var topOffset = this._mapDialog.DialogType == EnumDialogType.Dialog
+                ? GuiStyle.TitleBarHeight : 0;
+            switch (this.capi.Settings.Int[SettingsMinimapPositionKey])
+            {
+                case 1: // Left Top
+                    dialogBounds.fixedX = 0;
+                    dialogBounds.fixedY = topOffset;
+                    break;
+                case 2: // Left Bottom
+                    dialogBounds.fixedX = 0;
+                    dialogBounds.fixedY = (mapBounds.InnerHeight * rescale) - offset;
+                    break;
+                case 3: // Right Bottom
+                    dialogBounds.fixedX = (mapBounds.InnerWidth * rescale) - offset;
+                    dialogBounds.fixedY = (mapBounds.InnerHeight * rescale) - offset;
+                    break;
+                default: // Right top
+                    dialogBounds.fixedX = (mapBounds.InnerWidth * rescale) - offset;
+                    dialogBounds.fixedY = topOffset;
+                    break;
+            }
+        }
+        else
+        {
+            // dialogBounds.fixedX = (mapBounds.InnerWidth * rescale) - IconSize - 65;
+            // dialogBounds.fixedY = (GuiStyle.TitleBarHeight - IconSize) / 2;
+            dialogBounds.fixedX = mapBounds.InnerWidth * rescale;
+            dialogBounds.fixedY = 0;
         }
 
         var bgBounds = ElementStdBounds.DialogBackground()
             .WithFixedPadding(IconPadding);
 
         var iconBounds = ElementBounds.FixedSize(EnumDialogArea.CenterMiddle, IconSize, IconSize);
+        // if (isHud) bgBounds.WithChild(iconBounds);
         bgBounds.WithChild(iconBounds);
 
         this.SingleComposer = this.capi.Gui.CreateCompo($"{Constants.Prefix} Status", dialogBounds)
+            // .AddIf(isHud)
             .AddShadedDialogBG(bgBounds, withTitleBar: false, strokeWidth: 0)
+            // .EndIf()
             .AddStaticCustomDraw(iconBounds, this.onSyncingImageDraw)
             .AddAutoSizeHoverText(
                 this._lang.Get("status_hud_syncing_hover"),
-                CairoFont.WhiteDetailText(), 300, iconBounds.FlatCopy(), Key_HoverText
+                CairoFont.WhiteDetailText(), 300, iconBounds.FlatCopy(), KeyHoverText
             )
             .Compose();
     }
@@ -207,7 +219,7 @@ public class StatusHudElement : HudElement
         base.Dispose();
     }
 
-    private static readonly string Key_HoverText = "hover_text";
+    private static readonly string KeyHoverText = "hover_text";
 
     private static readonly AssetLocation SyncingAssetLoc = new(
         Constants.Domain, $"{Constants.AssetsTextures}/arrows-rotate-solid.png"

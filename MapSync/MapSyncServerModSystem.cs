@@ -122,8 +122,19 @@ public class MapSyncServerModSystem : ModSystem
     ) : ServerCommands.IExecutor
     {
         public int TotalWaypoints => api.GetWaypointMapLayer()?.Waypoints.Count ?? 0;
-        public int TotalWaypointsPerPlayer => api.World.AllPlayers.Length == 0
-            ? 0 : this.TotalWaypoints / api.World.AllPlayers.Length;
+        public int TotalWaypointsPerPlayer
+        {
+            get
+            {
+                var totalPlayers = api
+                    .GetWaypointMapLayer()
+                    ?.Waypoints
+                    .Select(w => w.OwningPlayerUid)
+                    .ToHashSet()
+                    .Count ?? 0;
+                return totalPlayers == 0 ? 0 : this.TotalWaypoints / totalPlayers;
+            }
+        }
 
         public bool TryCreateWaypointBackup(
             [NotNullWhen(true)] out string? finalPath,

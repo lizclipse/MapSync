@@ -1,3 +1,5 @@
+using HarmonyLib;
+
 using MapPiecesChannel = MapSync.Tools.ClientChunkedChannel<MapSync.Data.MapPiecesMessage>;
 using PieceSelectionChannel = MapSync.Tools.ClientChunkedChannel<MapSync.Data.PieceSelectionMessage>;
 
@@ -188,10 +190,16 @@ public class MapSyncClientModSystem : ModSystem
         // make sure we're picking up events from the one we're expecting.
         if (sender != this._mapDb.Underlying) return;
 
-        var seenCoords = args.Pieces.Keys
+        // Throw onto background thread to avoid interfering with the game window.
+        Task.Run(() => this.processSavedPieces(args.Pieces));
+    }
+
+    private void processSavedPieces(MapPieces pieces)
+    {
+        var seenCoords = pieces.Keys
             .Where((key) => this._receivedPieces!.Remove(key))
             .ToHashSet();
-        var unseenPieces = args.Pieces
+        var unseenPieces = pieces
             .ExceptBy(seenCoords, (kv) => kv.Key)
             .ToDictionary();
         if (unseenPieces.Count == 0)
@@ -229,12 +237,12 @@ public class MapSyncClientModSystem : ModSystem
         }
     }
 
-    private void onPieceSelectionMsg(
-        PieceSelectionChannel sender,
-        PieceSelectionChannel.MessageEventArgs args
-    )
+    // Throw the actual processing onto a background thread to avoid interfering with the game window.
+    private void onPieceSelectionMsg(PieceSelectionChannel sender, PieceSelectionChannel.MessageEventArgs args)
+        => Task.Run(() => this.processPieceSelection(args.Message.Positions ?? [], args.Message.Complete));
+
+    private void processPieceSelection(HashSet<ulong> remotePoss, bool complete)
     {
-        var remotePoss = args.Message.Positions ?? [];
         if (this._mapDb is null)
         {
             this.Logger.Warning("Skipped handling piece selection due to missing map DB");
@@ -269,7 +277,7 @@ public class MapSyncClientModSystem : ModSystem
             this.Logger.Debug("No pieces to request from server");
         }
 
-        if (args.Message.Complete)
+        if (complete)
         {
             // new local pieces = local - remote
             var newLocalPieces = new HashSet<ulong>(localPoss);

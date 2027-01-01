@@ -127,35 +127,70 @@ public class ServerMessageHandler : IAsyncServerSystem
     }
 
     private const int MapTileSize = GlobalConstants.ChunkSize * GlobalConstants.ChunkSize;
+    private readonly record struct ValidationResult
+    {
+        public KeyValuePair<ulong, byte[]>? Valid { get; init; }
+        public ulong? Empty { get; init; }
+        public ulong? PixelsMissing { get; init; }
+        public ulong? Malformed { get; init; }
+        public ulong? Corrupted { get; init; }
+    };
     private void tickRawUploadedPieces(IServerPlayer player, CompressedMapPieces pieces)
     {
         var validPieces = new ConcurrentBag<KeyValuePair<ulong, byte[]>>();
+        var emptyPieces = new ConcurrentBag<ulong>();
+        var pixelsMissingPieces = new ConcurrentBag<ulong>();
+        var malformedPieces = new ConcurrentBag<ulong>();
+        var corruptedPieces = new ConcurrentBag<ulong>();
 
         using var cts = new CancellationTokenSource();
         var dcts = this._disposables.Add(cts);
         pieces.AsParallel()
             .WithCancellation(cts.Token)
-            .Select(static KeyValuePair<ulong, byte[]>? (kv) =>
+            .Select(static ValidationResult (kv) =>
             {
                 try
                 {
-                    // Empty byte-arrays are valid for deserialising but are problematic generally.
-                    if (kv.Value.Length == 0) return null;
+                    // Empty byte-arrays are technically valid for deserialising but not for us.
+                    if (kv.Value.Length == 0)
+                        return new() { Empty = kv.Key };
 
-                    // Attempt to fully parse out the map piece to make sure it's valid.
+                    // Attempt to do the full decompress -> deserialise and check that the pixels
+                    // are valid.
                     var piece = Extensions.DecompressDeserialize<MapPieceDB>(kv.Value);
-                    // This is derived from FastMap's check
-                    if (piece.Pixels?.Length == MapTileSize)
-                        return kv;
+                    if (piece.Pixels == null)
+                        return new() { PixelsMissing = kv.Key };
+                    else if (piece.Pixels.Length != MapTileSize)
+                        return new() { Malformed = kv.Key };
+
+                    return new() { Valid = kv };
                 }
-                catch { }
-                return null;
+                catch { return new() { Corrupted = kv.Key }; }
             })
-            .ForAll(kv => { if (kv is KeyValuePair<ulong, byte[]> p) validPieces.Add(p); });
+            .ForAll(res =>
+            {
+                switch (res)
+                {
+                    case { Valid: KeyValuePair<ulong, byte[]> kv }: validPieces.Add(kv); break;
+                    case { Empty: ulong pos }: emptyPieces.Add(pos); break;
+                    case { PixelsMissing: ulong pos }: pixelsMissingPieces.Add(pos); break;
+                    case { Malformed: ulong pos }: malformedPieces.Add(pos); break;
+                    case { Corrupted: ulong pos }: corruptedPieces.Add(pos); break;
+                }
+            });
         this._disposables.Remove(dcts);
 
         if (validPieces.Count < pieces.Count)
-            this._logger.Warning($"Dropped {pieces.Count - validPieces.Count} invalid map pieces from {player.PlayerName}");
+        {
+            var total = pieces.Count - validPieces.Count;
+            var empty = emptyPieces.Count;
+            var pixelsMissing = pixelsMissingPieces.Count;
+            var malformed = malformedPieces.Count;
+            var corrupted = corruptedPieces.Count;
+            this._logger.Warning(
+                $"Dropped {total} invalid map pieces from {player.PlayerName} ({empty} empty, {pixelsMissing} missing pixels, {malformed} malformed, {corrupted} corrupted)"
+            );
+        }
 
         foreach (var chunk in validPieces.Chunk(MaxPiecesPerWrite))
         {

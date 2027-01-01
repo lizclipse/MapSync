@@ -55,16 +55,16 @@ public class MapSyncServerModSystem : ModSystem
 
         channel.SetMessageHandler<RequestSelectionMessage>(this._msgHandler.OnRequestSelectionMessage);
         this._mapPiecesChannel.Message
-            += (sender, args)=> this._msgHandler.OnMapPiecesMessage(args.SourcePlayer, args.Message);
+            += (sender, args) => this._msgHandler.OnMapPiecesMessage(args.SourcePlayer, args.Message);
         this._pieceSelectionChannel.Message
             += (sender, args) => this._msgHandler.OnPieceSelectionMessage(args.SourcePlayer, args.Message);
+
         api.Event.PlayerDisconnect += this._msgHandler.OnPlayerDisconnect;
         this._disposables.Add(() => api.Event.PlayerDisconnect -= this._msgHandler.OnPlayerDisconnect);
 
         if (this._config.WaypointSyncingEnabled)
             api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, this.startWaypointSync);
-        else
-            this.Logger.Notification("Waypoint syncing disabled");
+        else this.Logger.Notification("Waypoint syncing disabled");
 
         this._commands = new(api, new(this.Mod.Info.ModID), this._config, new CommandExecutor(
             api, this.Logger, this._msgHandler, this._mapPiecesChannel, mapDbPath

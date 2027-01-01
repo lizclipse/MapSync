@@ -40,19 +40,30 @@ public class WaypointWatcher : IDisposable
         this._knownWps = layer.Waypoints.Select(w => w.Guid).ToHashSet();
     }
 
+    // Just for sanity's sake we're double-checking that all the patch events are coming from the
+    // instance that we expect
+
     private void onModified(
         WaypointMapLayer sender,
         WaypointMapLayerOnCmdWayPointModifyPatch.MethodCalledArgs args
-    ) => this._handler.OnModified(args.Waypoint, args.SourcePlayer);
+    )
+    {
+        if (sender != this._layer) return;
+        this._handler.OnModified(args.Waypoint, args.SourcePlayer);
+    }
 
     private void onLoaded(WaypointMapLayer sender, EventArgs args)
-        => this._handler.OnLoaded();
+    {
+        if (sender != this._layer) return;
+        this._handler.OnLoaded();
+    }
 
     private void onBeforeResend(
         WaypointMapLayer sender,
         WaypointMapLayerResendWaypointsPatch.MethodCalledArgs args
     )
     {
+        if (sender != this._layer) return;
         // Make sure that all waypoints have a valid GUID.
         foreach (var wp in this._layer.Waypoints)
             wp.Guid ??= Guid.NewGuid().ToString();
@@ -63,6 +74,7 @@ public class WaypointWatcher : IDisposable
         WaypointMapLayerResendWaypointsPatch.MethodCalledArgs args
     )
     {
+        if (sender != this._layer) return;
         var latestWps = this._layer.Waypoints
             .Select(w => KeyValuePair.Create(w.Guid, w))
             .ToDictionary();

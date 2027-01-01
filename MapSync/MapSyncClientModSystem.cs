@@ -177,6 +177,15 @@ public class MapSyncClientModSystem : ModSystem
 
     private void onPiecesSaved(MapDB sender, MapDbSetMapPiecesPatch.MethodCalledArgs args)
     {
+        if (this._mapDb is null)
+        {
+            this.Logger.Warning("Skipped uploading new pices due to missing map DB");
+            return;
+        }
+        // Other mods may decide to fuck around and reuse this class so we very much need to
+        // make sure we're picking up events from the one we're expecting.
+        if (sender != this._mapDb.Underlying) return;
+
         var seenCoords = args.Pieces.Keys
             .Where((key) => this._receivedPieces!.Remove(key))
             .ToHashSet();

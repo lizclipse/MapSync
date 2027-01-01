@@ -120,10 +120,9 @@ public static partial class Extensions
         public byte[] Compress(out double dataSavingRate)
         {
             using var outputStream = new MemoryStream();
-            using (var deflateStream = new DeflateStream(outputStream, CompressionMode.Compress))
-            {
-                deflateStream.Write(bytes);
-            }
+            using var deflateStream = new DeflateStream(outputStream, CompressionMode.Compress);
+            deflateStream.Write(bytes);
+            deflateStream.Flush();
             var compressed = outputStream.ToArray();
             dataSavingRate = DateSavingRate(compressed: compressed.Length, uncompressed: bytes.Length);
             return compressed;
@@ -134,10 +133,8 @@ public static partial class Extensions
         {
             using var inputStream = new MemoryStream(bytes);
             using var outputStream = new MemoryStream();
-            using (var deflateStream = new DeflateStream(inputStream, CompressionMode.Decompress))
-            {
-                deflateStream.CopyTo(outputStream);
-            }
+            using var deflateStream = new DeflateStream(inputStream, CompressionMode.Decompress);
+            deflateStream.CopyTo(outputStream);
             var decompressed = outputStream.ToArray();
             dataSavingRate = DateSavingRate(compressed: bytes.Length, uncompressed: decompressed.Length);
             return decompressed;

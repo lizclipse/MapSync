@@ -54,24 +54,17 @@ public static partial class Extensions
     public static byte[] SerializeCompress<T>(T data)
     {
         using var compressedStream = new MemoryStream();
-        using (var deflateStream = new DeflateStream(compressedStream, CompressionMode.Compress))
-        {
-            Serializer.Serialize(deflateStream, data);
-        }
+        using var deflateStream = new DeflateStream(compressedStream, CompressionMode.Compress);
+        Serializer.Serialize(deflateStream, data);
+        deflateStream.Flush();
         return compressedStream.ToArray();
     }
 
     public static T DecompressDeserialize<T>(byte[] data)
     {
-        using var serializedStream = new MemoryStream();
         using var compressedStream = new MemoryStream(data);
-        using (var deflateStream = new DeflateStream(compressedStream, CompressionMode.Decompress))
-        {
-            // Deserialising straight from the deflate stream seems to have some issues, so we
-            // need to shove a memory stream in the way
-            deflateStream.CopyTo(serializedStream);
-        }
-        return Serializer.Deserialize<T>(serializedStream);
+        using var inflateStream = new DeflateStream(compressedStream, CompressionMode.Decompress);
+        return Serializer.Deserialize<T>(inflateStream);
     }
 
     extension(MapPieces pieces)

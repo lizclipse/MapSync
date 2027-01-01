@@ -5,12 +5,12 @@ namespace MapSync.Patches;
 [HarmonyPatch(typeof(WaypointMapLayer), "ResendWaypoints")]
 internal static class WaypointMapLayerResendWaypointsPatch
 {
-    internal class MethodCalledArgs : EventArgs
+    internal class MethodCalledEventArgs : EventArgs
     {
         public required IServerPlayer ToPlayer { get; init; }
     }
-    internal static event EventHandler<WaypointMapLayer, MethodCalledArgs>? PreMethodCalled;
-    internal static event EventHandler<WaypointMapLayer, MethodCalledArgs>? MethodCalled;
+    internal static event EventHandler<WaypointMapLayer, MethodCalledEventArgs>? PreMethodCalled;
+    internal static event EventHandler<WaypointMapLayer, MethodCalledEventArgs>? MethodCalled;
 
     internal static void Prefix(WaypointMapLayer __instance, IServerPlayer toPlayer)
     {

@@ -7,11 +7,11 @@ namespace MapSync.Patches;
 [HarmonyPatch(typeof(MapDB), nameof(MapDB.SetMapPieces))]
 internal static class MapDbSetMapPiecesPatch
 {
-    internal class MethodCalledArgs : EventArgs
+    internal class MethodCalledEventArgs : EventArgs
     {
         public required MapPieces Pieces { get; set; }
     }
-    internal static event EventHandler<MapDB, MethodCalledArgs>? MethodCalled;
+    internal static event EventHandler<MapDB, MethodCalledEventArgs>? MethodCalled;
 
     internal static void Postfix(MapDB __instance, MapPieces pieces)
     {

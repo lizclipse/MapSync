@@ -18,11 +18,11 @@ public record class ServerConfig
         }
     }
 
-    public class PropertyChangedArgs : EventArgs
+    public class PropertyChangedEventArgs : EventArgs
     {
         public required string PropertyName { get; init; }
     }
-    public event EventHandler<ServerConfig, PropertyChangedArgs>? PropertyChanged;
+    public event EventHandler<ServerConfig, PropertyChangedEventArgs>? PropertyChanged;
 
     protected void notifyPropertyChanged([CallerMemberName] string propertyName = "")
         => this.PropertyChanged?.Invoke(this, new() { PropertyName = propertyName });

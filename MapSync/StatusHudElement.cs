@@ -105,7 +105,7 @@ public class StatusHudElement : HudElement
     public override void OnGuiClosed()
         => this._logger.VerboseDebug("Status HUD hidden");
 
-    private void onDebounceCheck(GameTimer sender, GameTimer.ElapsedArgs args)
+    private void onDebounceCheck(GameTimer sender, GameTimer.ElapsedEventArgs args)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         if (now - this._lastActivityMs < DebounceTimeMs) return;

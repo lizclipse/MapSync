@@ -13,12 +13,12 @@ public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TM
     public double SendRate => this._rateSent.Rate;
 
     public event EventHandler<ChunkedChannel<TMessage, TMetadata>, EventArgs>? SentData;
-    public class SendBytesLeftChangedArgs : EventArgs
+    public class SendBytesLeftChangedEventArgs : EventArgs
     {
         public required long BytesLeft { get; init; }
     }
-    public event EventHandler<ChunkedChannel<TMessage, TMetadata>, SendBytesLeftChangedArgs>? SendBytesLeftChanged;
-    public event EventHandler<ByteRateTracker, ByteRateTracker.UpdatedArgs>? SendRateChanged
+    public event EventHandler<ChunkedChannel<TMessage, TMetadata>, SendBytesLeftChangedEventArgs>? SendBytesLeftChanged;
+    public event EventHandler<ByteRateTracker, ByteRateTracker.UpdatedEventArgs>? SendRateChanged
     {
         add { this._rateSent.Updated += value; }
         remove { this._rateSent.Updated -= value; }
@@ -30,13 +30,13 @@ public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TM
     public double ReceiveRate => this._rateReceived.Rate;
 
     public event EventHandler<ChunkedChannel<TMessage, TMetadata>, EventArgs>? ReceivedData;
-    public class ReceiveBytesLeftChangedArgs : EventArgs
+    public class ReceiveBytesLeftChangedEventArgs : EventArgs
     {
         public required long UncompressedBytesLeft { get; init; }
         public required long CompressedBytesLeft { get; init; }
     }
-    public event EventHandler<ChunkedChannel<TMessage, TMetadata>, ReceiveBytesLeftChangedArgs>? ReceiveBytesLeftChanged;
-    public event EventHandler<ByteRateTracker, ByteRateTracker.UpdatedArgs>? ReceiveRateChanged
+    public event EventHandler<ChunkedChannel<TMessage, TMetadata>, ReceiveBytesLeftChangedEventArgs>? ReceiveBytesLeftChanged;
+    public event EventHandler<ByteRateTracker, ByteRateTracker.UpdatedEventArgs>? ReceiveRateChanged
     {
         add { this._rateReceived.Updated += value; }
         remove { this._rateReceived.Updated -= value; }
@@ -167,7 +167,7 @@ public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TM
 
     protected abstract void onMessage(TMessage msg, IServerPlayer? fromPlayer);
 
-    private void onCheckElapsed(GameTimer sender, GameTimer.ElapsedArgs args)
+    private void onCheckElapsed(GameTimer sender, GameTimer.ElapsedEventArgs args)
     {
         using var _ = this._lock.EnterScope();
         var timedOut = new HashSet<Guid>();

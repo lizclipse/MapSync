@@ -45,7 +45,7 @@ public class WaypointWatcher : IDisposable
 
     private void onModified(
         WaypointMapLayer sender,
-        WaypointMapLayerOnCmdWayPointModifyPatch.MethodCalledArgs args
+        WaypointMapLayerOnCmdWayPointModifyPatch.MethodCalledEventArgs args
     )
     {
         if (sender != this._layer) return;
@@ -60,7 +60,7 @@ public class WaypointWatcher : IDisposable
 
     private void onBeforeResend(
         WaypointMapLayer sender,
-        WaypointMapLayerResendWaypointsPatch.MethodCalledArgs args
+        WaypointMapLayerResendWaypointsPatch.MethodCalledEventArgs args
     )
     {
         if (sender != this._layer) return;
@@ -71,7 +71,7 @@ public class WaypointWatcher : IDisposable
 
     private void onResend(
         WaypointMapLayer sender,
-        WaypointMapLayerResendWaypointsPatch.MethodCalledArgs args
+        WaypointMapLayerResendWaypointsPatch.MethodCalledEventArgs args
     )
     {
         if (sender != this._layer) return;

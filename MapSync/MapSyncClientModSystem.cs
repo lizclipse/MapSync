@@ -160,7 +160,7 @@ public class MapSyncClientModSystem : ModSystem
         }
     }
 
-    private void onChannelTick(GameTimer sender, GameTimer.ElapsedArgs args)
+    private void onChannelTick(GameTimer sender, GameTimer.ElapsedEventArgs args)
     {
         ChunkedChannel.TickOnce(
             this._mapPiecesChannel.Tick,
@@ -168,14 +168,14 @@ public class MapSyncClientModSystem : ModSystem
         );
     }
 
-    private void onReconcile(GameTimer sender, GameTimer.ElapsedArgs args)
+    private void onReconcile(GameTimer sender, GameTimer.ElapsedEventArgs args)
     {
         this.RequestSelection(this._lastReconciliation.ToUnixTimeSeconds());
         this.Logger.Debug($"Requested new map pieces since {this._lastReconciliation.TimeOfDay}");
         this._lastReconciliation = DateTimeOffset.Now;
     }
 
-    private void onPiecesSaved(MapDB sender, MapDbSetMapPiecesPatch.MethodCalledArgs args)
+    private void onPiecesSaved(MapDB sender, MapDbSetMapPiecesPatch.MethodCalledEventArgs args)
     {
         if (this._mapDb is null)
         {
@@ -202,7 +202,7 @@ public class MapSyncClientModSystem : ModSystem
         this.SendPieces(unseenPieces);
     }
 
-    private void onMapPiecesMsg(MapPiecesChannel sender, MapPiecesChannel.MessageArgs args)
+    private void onMapPiecesMsg(MapPiecesChannel sender, MapPiecesChannel.MessageEventArgs args)
     {
         var pieces = args.Message.Pieces;
         if (pieces.Count == 0) return;
@@ -229,7 +229,7 @@ public class MapSyncClientModSystem : ModSystem
 
     private void onPieceSelectionMsg(
         PieceSelectionChannel sender,
-        PieceSelectionChannel.MessageArgs args
+        PieceSelectionChannel.MessageEventArgs args
     )
     {
         var remotePoss = args.Message.Positions ?? [];

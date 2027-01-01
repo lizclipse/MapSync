@@ -2,12 +2,12 @@ namespace MapSync.Tools;
 
 public class ServerChunkedChannel<T> : ChunkedChannel<T, IServerPlayer> where T : class
 {
-    public class MessageArgs : EventArgs
+    public class MessageEventArgs : EventArgs
     {
         public required IServerPlayer SourcePlayer { get; init; }
         public required T Message { get; init; }
     }
-    public event EventHandler<ServerChunkedChannel<T>, MessageArgs>? Message;
+    public event EventHandler<ServerChunkedChannel<T>, MessageEventArgs>? Message;
 
     private readonly IServerNetworkChannel _channel;
 

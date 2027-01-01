@@ -52,7 +52,7 @@ public class ValueLastSeen<T> : IDisposable where T : notnull
         return true;
     }
 
-    private void onCheck(GameTimer sender, GameTimer.ElapsedArgs args)
+    private void onCheck(GameTimer sender, GameTimer.ElapsedEventArgs args)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         this._values.RemoveAll((item, lastSeenMs) => now - lastSeenMs >= this._expiry);

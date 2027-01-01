@@ -5,12 +5,12 @@ namespace MapSync.Patches;
 [HarmonyPatch(typeof(WaypointMapLayer), "OnCmdWayPointModify")]
 internal static class WaypointMapLayerOnCmdWayPointModifyPatch
 {
-    internal class MethodCalledArgs : EventArgs
+    internal class MethodCalledEventArgs : EventArgs
     {
         public required Waypoint Waypoint { get; init; }
         public required IServerPlayer SourcePlayer { get; init; }
     }
-    internal static event EventHandler<WaypointMapLayer, MethodCalledArgs>? MethodCalled;
+    internal static event EventHandler<WaypointMapLayer, MethodCalledEventArgs>? MethodCalled;
 
     private static bool? s_calledState = null;
 

@@ -2,11 +2,11 @@ namespace MapSync.Tools;
 
 public class ClientChunkedChannel<T> : ChunkedChannel<T, object?> where T : class
 {
-    public class MessageArgs : EventArgs
+    public class MessageEventArgs : EventArgs
     {
         public required T Message { get; init; }
     }
-    public event EventHandler<ClientChunkedChannel<T>, MessageArgs>? Message;
+    public event EventHandler<ClientChunkedChannel<T>, MessageEventArgs>? Message;
 
     private readonly IClientNetworkChannel _channel;
 

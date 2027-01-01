@@ -6,11 +6,11 @@ public class GameTimer(ICoreAPI api) : IDisposable
     public bool Repeat { get; set; }
     public bool Running => this._listenerId.HasValue;
 
-    public class ElapsedArgs : EventArgs
+    public class ElapsedEventArgs : EventArgs
     {
         public required float DeltaTime { get; init; }
     }
-    public EventHandler<GameTimer, ElapsedArgs>? Elapsed;
+    public EventHandler<GameTimer, ElapsedEventArgs>? Elapsed;
 
     private long? _listenerId;
 

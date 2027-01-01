@@ -74,7 +74,7 @@ public class MapSyncServerModSystem : ModSystem
         this.Logger.Notification($"Started with map DB path {Path.GetRelativePath(api.DataBasePath, mapDbPath)}");
     }
 
-    private void onConfigChanged(ServerConfig sender, ServerConfig.PropertyChangedArgs args)
+    private void onConfigChanged(ServerConfig sender, ServerConfig.PropertyChangedEventArgs args)
     {
         this._api.StoreModConfig(this._config, Constants.ConfigServer);
 

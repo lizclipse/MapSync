@@ -113,7 +113,7 @@ public class StatusHudElement : HudElement
     }
 
     private void onMapDialogOpened()
-        => this.capi.Event.RegisterCallback((_) => this.compose(), 1);
+        => this.compose();
 
     private void onSettingsChange(int minimapPosition)
         => this.compose();
@@ -153,10 +153,13 @@ public class StatusHudElement : HudElement
             ParentBounds = mapBounds,
             BothSizing = ElementSizing.FitToChildren,
         };
+
+        var iconBounds = ElementBounds.FixedSize(EnumDialogArea.CenterMiddle, IconSize, IconSize);
+        ElementBounds? bgBounds = null;
+
         var rescale = 1.0 / RuntimeEnv.GUIScale;
         var offset = IconSize + (IconPadding * 2);
-        var isHud = this._mapDialog.DialogType == EnumDialogType.HUD;
-        if (isHud)
+        if (this._mapDialog.DialogType == EnumDialogType.HUD)
         {
             var topOffset = this._mapDialog.DialogType == EnumDialogType.Dialog
                 ? GuiStyle.TitleBarHeight : 0;
@@ -179,32 +182,29 @@ public class StatusHudElement : HudElement
                     dialogBounds.fixedY = topOffset;
                     break;
             }
+
+            bgBounds = ElementStdBounds.DialogBackground()
+                .WithFixedPadding(IconPadding)
+                .WithChild(iconBounds);
         }
         else
         {
-            // dialogBounds.fixedX = (mapBounds.InnerWidth * rescale) - IconSize - 65;
-            // dialogBounds.fixedY = (GuiStyle.TitleBarHeight - IconSize) / 2;
-            dialogBounds.fixedX = mapBounds.InnerWidth * rescale;
-            dialogBounds.fixedY = 0;
+            dialogBounds.fixedX = (mapBounds.InnerWidth * rescale) - IconSize - 65;
+            dialogBounds.fixedY = (GuiStyle.TitleBarHeight - IconSize) / 2;
         }
 
-        var bgBounds = ElementStdBounds.DialogBackground()
-            .WithFixedPadding(IconPadding);
-
-        var iconBounds = ElementBounds.FixedSize(EnumDialogArea.CenterMiddle, IconSize, IconSize);
-        // if (isHud) bgBounds.WithChild(iconBounds);
-        bgBounds.WithChild(iconBounds);
-
         this.SingleComposer = this.capi.Gui.CreateCompo($"{Constants.Prefix} Status", dialogBounds)
-            // .AddIf(isHud)
-            .AddShadedDialogBG(bgBounds, withTitleBar: false, strokeWidth: 0)
-            // .EndIf()
+            .AddIf(bgBounds is not null)
+                .AddShadedDialogBG(bgBounds, withTitleBar: false, strokeWidth: 0)
+            .EndIf()
             .AddStaticCustomDraw(iconBounds, this.onSyncingImageDraw)
             .AddAutoSizeHoverText(
                 this._lang.Get("status_hud_syncing_hover"),
                 CairoFont.WhiteDetailText(), 300, iconBounds.FlatCopy(), KeyHoverText
-            )
-            .Compose();
+            );
+        this.SingleComposer.GetHoverText(KeyHoverText).ZPosition = 1100f;
+
+        this.SingleComposer.Compose();
     }
 
     private void onSyncingImageDraw(Context ctx, ImageSurface surface, ElementBounds bounds)

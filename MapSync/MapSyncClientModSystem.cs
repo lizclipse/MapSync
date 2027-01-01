@@ -107,7 +107,7 @@ public class MapSyncClientModSystem : ModSystem
 
     public void RequestPieces(
         IEnumerable<ulong>? positions = null,
-        IEnumerable<KeyValuePair<ulong, byte[]>>? refreshPositions = null
+        IEnumerable<KeyValuePair<ulong, Hash>>? refreshPositions = null
     )
     {
         this._pieceSelectionChannel.Send(new()
@@ -117,7 +117,7 @@ public class MapSyncClientModSystem : ModSystem
                     : positions is not null
                         ? new(positions)
                         : null,
-            RefreshPositions = refreshPositions is Dictionary<ulong, byte[]> refPos
+            RefreshPositions = refreshPositions is Dictionary<ulong, Hash> refPos
                     ? refPos
                     : refreshPositions is not null
                         ? new(refreshPositions)

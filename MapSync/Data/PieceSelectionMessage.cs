@@ -11,7 +11,7 @@ public class PieceSelectionMessage
     [ProtoMember(1)]
     public HashSet<ulong>? Positions { get; set; }
     /// <summary>
-    /// A map of positions -> hash (MD5) to refresh.
+    /// A compressed (deflate) map of positions -> hash (MD5) to refresh.
     ///
     /// The server will only send the positions that have changed, skipping any that have
     /// matching hashes.
@@ -24,7 +24,7 @@ public class PieceSelectionMessage
     /// This is used in the reconciliation phase to ensure that the client hasnt missed any pieces.
     /// </remarks>
     [ProtoMember(2)]
-    public Dictionary<ulong, byte[]>? RefreshPositions { get; set; }
+    public Dictionary<ulong, Hash>? RefreshPositions { get; set; }
     [ProtoMember(3)]
     public bool Complete { get; set; } = false;
 }

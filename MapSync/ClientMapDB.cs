@@ -79,16 +79,16 @@ public class ClientMapDb : IDisposable
         return pos;
     }
 
-    public byte[]? GetMapPieceHash(ulong position)
+    public Hash? GetMapPieceHash(ulong position)
     {
         using var _ = MapDbThreadLockPatch.ThreadLock.EnterScope();
         return this.getMapPieceHash(position);
     }
 
-    public Dictionary<ulong, byte[]> GetMapPieceHashes(IEnumerable<ulong> positions)
+    public Dictionary<ulong, Hash> GetMapPieceHashes(IEnumerable<ulong> positions)
     {
         using var _ = MapDbThreadLockPatch.ThreadLock.EnterScope();
-        var hashes = new Dictionary<ulong, byte[]>();
+        var hashes = new Dictionary<ulong, Hash>();
         if (positions is ICollection<ulong> poss) hashes.EnsureCapacity(poss.Count);
 
         foreach (var pos in positions)
@@ -100,12 +100,12 @@ public class ClientMapDb : IDisposable
         return hashes;
     }
 
-    private byte[]? getMapPieceHash(ulong position)
+    private Hash? getMapPieceHash(ulong position)
     {
         this._cmdGetPiece.Parameters[ParamPosition].Value = position;
         using var reader = this._cmdGetPiece.ExecuteReader();
         return reader.Read()
-            ? MD5.HashData(reader.GetFieldValue<byte[]>(ColumnData).Compress())
+            ? MD5.HashData(reader.GetFieldValue<Hash>(ColumnData).Compress())
             : null;
     }
 

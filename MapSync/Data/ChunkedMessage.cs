@@ -1,5 +1,3 @@
-using System.IO.Compression;
-
 using ProtoBuf;
 
 namespace MapSync.Data;
@@ -81,14 +79,8 @@ public static class ChunkedMessage
         {
             try
             {
-                using var outputStream = new MemoryStream();
-                using var deflateStream = new DeflateStream(outputStream, CompressionMode.Compress);
-                deflateStream.Write(data);
-                deflateStream.Close();
-                data = outputStream.ToArray();
-
+                data = data.Compress(out dataSavingRate);
                 transmitSize = data.Length;
-                dataSavingRate = Extensions.DateSavingRate(compressed: transmitSize, uncompressed: rawSize);
             }
             catch (Exception ex)
             {
@@ -145,12 +137,7 @@ public static class ChunkedMessage
         {
             try
             {
-                using var inputStream = new MemoryStream(data);
-                using var deflateStream = new DeflateStream(inputStream, CompressionMode.Decompress);
-                using var outputStream = new MemoryStream();
-                deflateStream.CopyTo(outputStream);
-                deflateStream.Close();
-                data = outputStream.ToArray();
+                data = data.Decompress();
             }
             catch (Exception ex)
             {

@@ -139,7 +139,9 @@ public class ServerMapDb(ILogger logger) : SQLiteDBConnection(logger)
 
         using var reader = this._cmdGetPiece.ExecuteReader();
         return reader.Read()
-            ? SerializerUtil.Deserialize<MapPieceDB>(reader.GetFieldValue<byte[]>(ColumnData))
+            ? SerializerUtil.Deserialize<MapPieceDB>(
+                reader.GetFieldValue<byte[]>(ColumnData).Decompress()
+            )
             : null;
     }
 
@@ -178,7 +180,7 @@ public class ServerMapDb(ILogger logger) : SQLiteDBConnection(logger)
             var idx = pos.ToChunkIndex();
             var data = SerializerUtil.Serialize(piece);
             this._cmdUpsert.Parameters[ParamPosition].Value = idx;
-            this._cmdUpsert.Parameters[ParamData].Value = data;
+            this._cmdUpsert.Parameters[ParamData].Value = data.Compress();
             this._cmdUpsert.Parameters[ParamHash].Value = MD5.HashData(data);
             this._cmdUpsert.Parameters[ParamSourcePlayerUid].Value = sourcePlayerUid;
             this._cmdUpsert.Parameters[ParamLastUpdated].Value = DateTimeOffset.UtcNow.ToUnixTimeSeconds();

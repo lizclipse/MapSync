@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Runtime.CompilerServices;
 
 using Microsoft.Data.Sqlite;
@@ -111,5 +112,33 @@ public static partial class Extensions
     {
         public T GetFieldValue<T>(string column)
             => reader.GetFieldValue<T>(reader.GetOrdinal(column));
+    }
+
+    extension(byte[] bytes)
+    {
+        public byte[] Compress() => bytes.Compress(out var _);
+        public byte[] Compress(out double dataSavingRate)
+        {
+            using var outputStream = new MemoryStream();
+            using var deflateStream = new DeflateStream(outputStream, CompressionMode.Compress);
+            deflateStream.Write(bytes);
+            deflateStream.Close();
+            var compressed = outputStream.ToArray();
+            dataSavingRate = DateSavingRate(compressed: compressed.Length, uncompressed: bytes.Length);
+            return compressed;
+        }
+
+        public byte[] Decompress() => bytes.Decompress(out var _);
+        public byte[] Decompress(out double dataSavingRate)
+        {
+            using var inputStream = new MemoryStream(bytes);
+            using var deflateStream = new DeflateStream(inputStream, CompressionMode.Decompress);
+            using var outputStream = new MemoryStream();
+            deflateStream.CopyTo(outputStream);
+            deflateStream.Close();
+            var decompressed = outputStream.ToArray();
+            dataSavingRate = DateSavingRate(compressed: bytes.Length, uncompressed: decompressed.Length);
+            return decompressed;
+        }
     }
 }

@@ -8,7 +8,7 @@ public static partial class Extensions
     extension(ICoreAPI api)
     {
         public string GetOrCreateModDataPath(params string[] path)
-            => api.GetOrCreateDataPath(Path.Join(["ModData", api.World.SavegameIdentifier, "MapSync", .. path]));
+            => api.GetOrCreateDataPath(Path.Join(["ModData", "MapSync", api.World.SavegameIdentifier, .. path]));
 
         public bool TryLoadModConfig<T>(
             string filename,

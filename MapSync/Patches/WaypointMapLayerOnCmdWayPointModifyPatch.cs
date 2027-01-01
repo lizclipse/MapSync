@@ -5,7 +5,12 @@ namespace MapSync.Patches;
 [HarmonyPatch(typeof(WaypointMapLayer), "OnCmdWayPointModify")]
 internal static class WaypointMapLayerOnCmdWayPointModifyPatch
 {
-    internal static event Action<Waypoint, IServerPlayer>? MethodCalled;
+    internal class MethodCalledArgs : EventArgs
+    {
+        public required Waypoint Waypoint { get; init; }
+        public required IServerPlayer SourcePlayer { get; init; }
+    }
+    internal static event EventHandler<WaypointMapLayer, MethodCalledArgs>? MethodCalled;
 
     private static bool? s_calledState = null;
 
@@ -32,6 +37,10 @@ internal static class WaypointMapLayerOnCmdWayPointModifyPatch
         var player = (IServerPlayer)args.Caller.Player;
         var playerWaypoints = __instance.Waypoints.Where(p => p.OwningPlayerUid == player.PlayerUID).ToArray();
 
-        MethodCalled?.Invoke(playerWaypoints[wpIndex], player);
+        MethodCalled?.Invoke(__instance, new()
+        {
+            Waypoint = playerWaypoints[wpIndex],
+            SourcePlayer = player,
+        });
     }
 }

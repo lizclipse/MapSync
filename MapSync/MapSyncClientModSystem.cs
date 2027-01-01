@@ -1,3 +1,6 @@
+using MapPiecesChannel = MapSync.Tools.ClientChunkedChannel<MapSync.Data.MapPiecesMessage>;
+using PieceSelectionChannel = MapSync.Tools.ClientChunkedChannel<MapSync.Data.PieceSelectionMessage>;
+
 namespace MapSync;
 
 public class MapSyncClientModSystem : ModSystem
@@ -14,8 +17,8 @@ public class MapSyncClientModSystem : ModSystem
     private readonly CompositeDisposable _disposables = [];
     private ICoreClientAPI _api = null!;
     private IClientNetworkChannel _channel = null!;
-    private ClientChunkedChannel<MapPiecesMessage> _mapPiecesChannel = null!;
-    private ClientChunkedChannel<PieceSelectionMessage> _pieceSelectionChannel = null!;
+    private MapPiecesChannel _mapPiecesChannel = null!;
+    private PieceSelectionChannel _pieceSelectionChannel = null!;
     private ClientCommands? _commands;
     private GameTimer? _channelTickTimer;
     private ClientMapDb? _mapDb;
@@ -30,40 +33,28 @@ public class MapSyncClientModSystem : ModSystem
         this._api = api;
         this._channel = api.Network.GetChannel(Constants.Channel);
 
-        var markActivity = api.CreateMainThreadHandler(() => this._statusHud?.OnActivity(), "markActivity");
-
         this._mapPiecesChannel = new(api, this.Logger, this._channel) { Compression = true };
-        this._mapPiecesChannel.Message
-            += api.CreateMainThreadHandler<MapPiecesMessage>(this.onMapPiecesMsg);
+        this._mapPiecesChannel.Message += this.onMapPiecesMsg;
 
-        this._mapPiecesChannel.SendBytesLeftChanged += api.CreateMainThreadHandler(
-            (long bytes) => this._statusHud?.SendBytesLeft = bytes,
-            "SentData"
-        );
-        this._mapPiecesChannel.SendRateChanged += api.CreateMainThreadHandler(
-            (double rate) => this._statusHud?.SendRate = rate,
-            "SendRateUpdated"
-        );
+        this._mapPiecesChannel.SendBytesLeftChanged +=
+            (sender, args) => this._statusHud?.SendBytesLeft = args.BytesLeft;
+        this._mapPiecesChannel.SendRateChanged
+            += (sender, args) => this._statusHud?.SendRate = args.Rate;
 
-        this._mapPiecesChannel.ReceiveBytesLeftChanged += api.CreateMainThreadHandler(
-            (long uncompressed, long compressed) =>
+        this._mapPiecesChannel.ReceiveBytesLeftChanged += (sender, args) =>
             {
                 if (this._statusHud is null) return;
-                this._statusHud.ReceiveUncompressedBytesLeft = uncompressed;
-                this._statusHud.ReceiveCompressedBytesLeft = compressed;
-            },
-            "ReceivedData"
-        );
-        this._mapPiecesChannel.ReceiveRateChanged += api.CreateMainThreadHandler(
-            (double rate) => this._statusHud?.ReceiveRate = rate,
-            "ReceiveRateUpdated"
-        );
+                this._statusHud.ReceiveUncompressedBytesLeft = args.UncompressedBytesLeft;
+                this._statusHud.ReceiveCompressedBytesLeft = args.CompressedBytesLeft;
+            };
+        this._mapPiecesChannel.ReceiveRateChanged
+            += (sender, args) => this._statusHud?.ReceiveRate = args.Rate;
 
         this._disposables.Add(this._mapPiecesChannel);
 
         this._pieceSelectionChannel = new(api, this.Logger, this._channel) { Compression = true };
-        this._pieceSelectionChannel.Message += api.CreateMainThreadHandler<PieceSelectionMessage>(this.onPieceSelectionMsg);
-        this._pieceSelectionChannel.ReceivedData += markActivity;
+        this._pieceSelectionChannel.Message += this.onPieceSelectionMsg;
+        this._pieceSelectionChannel.ReceivedData += (sender, args) => this._statusHud?.OnActivity();
         this._disposables.Add(this._pieceSelectionChannel);
 
         this._channelTickTimer = new(api) { Interval = ChannelTickMs, Repeat = true };
@@ -77,9 +68,8 @@ public class MapSyncClientModSystem : ModSystem
         this._receivedPieces = new(api, 10_000);
         this._disposables.Add(this._receivedPieces, () => this._receivedPieces = null);
 
-        var setMapPiecesCalledHandler = api.CreateMainThreadHandler<MapPieces>(this.onPiecesSaved);
-        MapDbSetMapPiecesPatch.MethodCalled += setMapPiecesCalledHandler;
-        this._disposables.Add(() => MapDbSetMapPiecesPatch.MethodCalled -= setMapPiecesCalledHandler);
+        MapDbSetMapPiecesPatch.MethodCalled += this.onPiecesSaved;
+        this._disposables.Add(() => MapDbSetMapPiecesPatch.MethodCalled -= this.onPiecesSaved);
 
         if (Integrations.FastMap.TryGetSystem(api, out this._intgFastMap))
         {
@@ -170,7 +160,7 @@ public class MapSyncClientModSystem : ModSystem
         }
     }
 
-    private void onChannelTick(float dt)
+    private void onChannelTick(GameTimer sender, GameTimer.ElapsedArgs args)
     {
         ChunkedChannel.TickOnce(
             this._mapPiecesChannel.Tick,
@@ -178,19 +168,19 @@ public class MapSyncClientModSystem : ModSystem
         );
     }
 
-    private void onReconcile(float dt)
+    private void onReconcile(GameTimer sender, GameTimer.ElapsedArgs args)
     {
         this.RequestSelection(this._lastReconciliation.ToUnixTimeSeconds());
         this.Logger.Debug($"Requested new map pieces since {this._lastReconciliation.TimeOfDay}");
         this._lastReconciliation = DateTimeOffset.Now;
     }
 
-    private void onPiecesSaved(MapPieces pieces)
+    private void onPiecesSaved(MapDB sender, MapDbSetMapPiecesPatch.MethodCalledArgs args)
     {
-        var seenCoords = pieces.Keys
+        var seenCoords = args.Pieces.Keys
             .Where((key) => this._receivedPieces!.Remove(key))
             .ToHashSet();
-        var unseenPieces = pieces
+        var unseenPieces = args.Pieces
             .ExceptBy(seenCoords, (kv) => kv.Key)
             .ToDictionary();
         if (unseenPieces.Count == 0)
@@ -203,9 +193,9 @@ public class MapSyncClientModSystem : ModSystem
         this.SendPieces(unseenPieces);
     }
 
-    private void onMapPiecesMsg(MapPiecesMessage mapPiecesMsg)
+    private void onMapPiecesMsg(MapPiecesChannel sender, MapPiecesChannel.MessageArgs args)
     {
-        var pieces = mapPiecesMsg.Pieces;
+        var pieces = args.Message.Pieces;
         if (pieces.Count == 0) return;
         if (this._mapDb is null)
         {
@@ -219,7 +209,7 @@ public class MapSyncClientModSystem : ModSystem
 
         // Attempt to push thru Fast Map first if it's installed
         if (
-            (this._intgFastMap?.ImportMapPieces(mapPiecesMsg.Pieces)
+            (this._intgFastMap?.ImportMapPieces(pieces)
                 ?? Integrations.FastMapMapPieceImportResult.NotHandled)
             == Integrations.FastMapMapPieceImportResult.NotHandled
         )
@@ -228,9 +218,12 @@ public class MapSyncClientModSystem : ModSystem
         }
     }
 
-    private void onPieceSelectionMsg(PieceSelectionMessage pieceSelectionMsg)
+    private void onPieceSelectionMsg(
+        PieceSelectionChannel sender,
+        PieceSelectionChannel.MessageArgs args
+    )
     {
-        var remotePoss = pieceSelectionMsg.Positions ?? [];
+        var remotePoss = args.Message.Positions ?? [];
         if (this._mapDb is null)
         {
             this.Logger.Warning("Skipped handling piece selection due to missing map DB");
@@ -265,7 +258,7 @@ public class MapSyncClientModSystem : ModSystem
             this.Logger.Debug("No pieces to request from server");
         }
 
-        if (pieceSelectionMsg.Complete)
+        if (args.Message.Complete)
         {
             // new local pieces = local - remote
             var newLocalPieces = new HashSet<ulong>(localPoss);
@@ -297,7 +290,7 @@ public class MapSyncClientModSystem : ModSystem
     private sealed class CommandExecutor(
         ICoreClientAPI api,
         ILogger logger,
-        ClientChunkedChannel<MapPiecesMessage> mapPiecesChannel
+        MapPiecesChannel mapPiecesChannel
     ) : ClientCommands.IExecutor
     {
         public long TotalBytesSent => mapPiecesChannel.SentBytesTotal;

@@ -13,7 +13,12 @@ public class ByteRateTracker : IDisposable
         }
     }
     public double Rate => this._avg.Current;
-    public event Action<double>? Updated;
+
+    public class UpdatedArgs : EventArgs
+    {
+        public required double Rate { get; init; }
+    }
+    public event EventHandler<ByteRateTracker, UpdatedArgs>? Updated;
 
     private readonly CompositeDisposable _disposables = [];
     private readonly TimedExponentialMovingAverage _avg = new();
@@ -34,12 +39,12 @@ public class ByteRateTracker : IDisposable
         this.Total += bytes;
     }
 
-    private void onPeriod(float dt)
+    private void onPeriod(GameTimer sender, GameTimer.ElapsedArgs args)
     {
         if (this._acc == 0) this._avg.Reset();
         else this._avg.Step(this._acc);
         this._acc = 0;
-        this.Updated?.Invoke(this.Rate);
+        this.Updated?.Invoke(this, new() { Rate = this.Rate });
     }
 
     public void Dispose() => this._disposables.Dispose();

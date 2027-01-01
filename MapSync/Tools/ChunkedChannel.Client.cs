@@ -2,7 +2,11 @@ namespace MapSync.Tools;
 
 public class ClientChunkedChannel<T> : ChunkedChannel<T, object?> where T : class
 {
-    public event Action<T>? Message;
+    public class MessageArgs : EventArgs
+    {
+        public required T Message { get; init; }
+    }
+    public event EventHandler<ClientChunkedChannel<T>, MessageArgs>? Message;
 
     private readonly IClientNetworkChannel _channel;
 
@@ -30,7 +34,7 @@ public class ClientChunkedChannel<T> : ChunkedChannel<T, object?> where T : clas
 
     protected override void onMessage(T msg, IServerPlayer? fromPlayer)
     {
-        this.Message?.Invoke(msg);
+        this.Message?.Invoke(this, new() { Message = msg });
     }
 
     protected override string LogPrefix => $"{nameof(ClientChunkedChannel<>)}<{typeof(T).Name}>";

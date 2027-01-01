@@ -6,7 +6,11 @@ public class GameTimer(ICoreAPI api) : IDisposable
     public bool Repeat { get; set; }
     public bool Running => this._listenerId.HasValue;
 
-    public Action<float>? Elapsed;
+    public class ElapsedArgs : EventArgs
+    {
+        public required float DeltaTime { get; init; }
+    }
+    public EventHandler<GameTimer, ElapsedArgs>? Elapsed;
 
     private long? _listenerId;
 
@@ -32,7 +36,7 @@ public class GameTimer(ICoreAPI api) : IDisposable
     private void onCallback(float dt)
     {
         this._listenerId = null;
-        this.Elapsed?.Invoke(dt);
+        this.Elapsed?.Invoke(this, new() { DeltaTime = dt });
         if (this.Repeat) this.Start();
     }
 

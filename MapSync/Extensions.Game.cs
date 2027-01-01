@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Runtime.CompilerServices;
 
 namespace MapSync;
 
@@ -29,21 +28,6 @@ public static partial class Extensions
                 return false;
             }
         }
-
-        public Action<T1, T2> CreateMainThreadHandler<T1, T2>(
-            Action<T1, T2> handler,
-            [CallerArgumentExpression(nameof(handler))] string handlerName = "handler"
-        ) => (val1, val2) => api.Event.EnqueueMainThreadTask(() => handler(val1, val2), $"{Constants.Prefix}_{handlerName}");
-
-        public Action<T> CreateMainThreadHandler<T>(
-            Action<T> handler,
-            [CallerArgumentExpression(nameof(handler))] string handlerName = "handler"
-        ) => val => api.Event.EnqueueMainThreadTask(() => handler(val), $"{Constants.Prefix}_{handlerName}");
-
-        public Action CreateMainThreadHandler(
-            Action handler,
-            [CallerArgumentExpression(nameof(handler))] string handlerName = "handler"
-        ) => () => api.Event.EnqueueMainThreadTask(() => handler(), $"{Constants.Prefix}_{handlerName}");
 
         public WaypointMapLayer? GetWaypointMapLayer()
             => api.ModLoader

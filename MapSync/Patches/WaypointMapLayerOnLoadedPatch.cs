@@ -6,11 +6,11 @@ namespace MapSync.Patches;
 internal static class WaypointMapLayerOnLoadedPatch
 {
     internal static bool Called { get; private set; }
-    internal static event Action? MethodCalled;
+    internal static event EventHandler<WaypointMapLayer, EventArgs>? MethodCalled;
 
-    internal static void Postfix()
+    internal static void Postfix(WaypointMapLayer __instance)
     {
-        MethodCalled?.Invoke();
+        MethodCalled?.Invoke(__instance, EventArgs.Empty);
         Called = true;
     }
 }

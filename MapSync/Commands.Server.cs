@@ -5,7 +5,7 @@ namespace MapSync;
 public class ServerCommands(
     ICoreServerAPI api,
     ModLang lang,
-    ConfigServer config,
+    ServerConfig config,
     ServerCommands.IExecutor executor
 ) : Commands
 {
@@ -28,7 +28,7 @@ public class ServerCommands(
     protected override ModLang Lang => lang;
 
     private readonly ICoreServerAPI _api = api;
-    private readonly ConfigServer _config = config;
+    private readonly ServerConfig _config = config;
     private readonly IExecutor _executor = executor;
 
     public override void Register()

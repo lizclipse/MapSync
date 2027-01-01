@@ -7,11 +7,15 @@ namespace MapSync.Patches;
 [HarmonyPatch(typeof(MapDB), nameof(MapDB.SetMapPieces))]
 internal static class MapDbSetMapPiecesPatch
 {
-    internal static event Action<MapPieces>? MethodCalled;
+    internal class MethodCalledArgs : EventArgs
+    {
+        public required MapPieces Pieces { get; set; }
+    }
+    internal static event EventHandler<MapDB, MethodCalledArgs>? MethodCalled;
 
-    internal static void Postfix(MapPieces pieces)
+    internal static void Postfix(MapDB __instance, MapPieces pieces)
     {
         // Code outside may clear the dict, so we need a copy to throw at event handlers.
-        MethodCalled?.Invoke(pieces.ShallowClone());
+        MethodCalled?.Invoke(__instance, new() { Pieces = pieces.ShallowClone() });
     }
 }

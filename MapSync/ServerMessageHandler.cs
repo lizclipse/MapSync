@@ -1,5 +1,8 @@
 using System.Collections.Concurrent;
 
+using MapPiecesChannel = MapSync.Tools.ServerChunkedChannel<MapSync.Data.MapPiecesMessage>;
+using PieceSelectionChannel = MapSync.Tools.ServerChunkedChannel<MapSync.Data.PieceSelectionMessage>;
+
 namespace MapSync;
 
 public class ServerMessageHandler : IAsyncServerSystem
@@ -24,8 +27,8 @@ public class ServerMessageHandler : IAsyncServerSystem
 
     private readonly CompositeDisposable _disposables = [];
     private readonly ICoreServerAPI _api;
-    private readonly ServerChunkedChannel<MapPiecesMessage> _mapPiecesChannel;
-    private readonly ServerChunkedChannel<PieceSelectionMessage> _pieceSelectionChannel;
+    private readonly MapPiecesChannel _mapPiecesChannel;
+    private readonly PieceSelectionChannel _pieceSelectionChannel;
     private readonly ServerMapDb _mapDb;
     private readonly ILogger _logger;
     private readonly ConcurrentQueue<object> _work = new();
@@ -33,8 +36,8 @@ public class ServerMessageHandler : IAsyncServerSystem
 
     public ServerMessageHandler(
         ICoreServerAPI api,
-        ServerChunkedChannel<MapPiecesMessage> mapPiecesChannel,
-        ServerChunkedChannel<PieceSelectionMessage> pieceSelectionChannel,
+        MapPiecesChannel mapPiecesChannel,
+        PieceSelectionChannel pieceSelectionChannel,
         ServerMapDb mapDb,
         ILogger logger
 )

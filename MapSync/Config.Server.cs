@@ -5,7 +5,7 @@ using ProtoBuf;
 namespace MapSync;
 
 [ProtoContract]
-public record class ConfigServer
+public record class ServerConfig
 {
     [ProtoMember(1)]
     public bool WaypointSyncingEnabled
@@ -18,8 +18,12 @@ public record class ConfigServer
         }
     }
 
-    public event Action<string>? PropertyChanged;
+    public class PropertyChangedArgs : EventArgs
+    {
+        public required string PropertyName { get; init; }
+    }
+    public event EventHandler<ServerConfig, PropertyChangedArgs>? PropertyChanged;
 
     protected void notifyPropertyChanged([CallerMemberName] string propertyName = "")
-        => this.PropertyChanged?.Invoke(propertyName);
+        => this.PropertyChanged?.Invoke(this, new() { PropertyName = propertyName });
 }

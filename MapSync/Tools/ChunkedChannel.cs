@@ -11,9 +11,14 @@ public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TM
     public long SendBytesLeft => this._chunks.Sum(c => c.Message.Data.Length);
     public long SentBytesTotal => this._rateSent.Total;
     public double SendRate => this._rateSent.Rate;
-    public event Action? SentData;
-    public event Action<long>? SendBytesLeftChanged;
-    public event Action<double>? SendRateChanged
+
+    public event EventHandler<ChunkedChannel<TMessage, TMetadata>, EventArgs>? SentData;
+    public class SendBytesLeftChangedArgs : EventArgs
+    {
+        public required long BytesLeft { get; init; }
+    }
+    public event EventHandler<ChunkedChannel<TMessage, TMetadata>, SendBytesLeftChangedArgs>? SendBytesLeftChanged;
+    public event EventHandler<ByteRateTracker, ByteRateTracker.UpdatedArgs>? SendRateChanged
     {
         add { this._rateSent.Updated += value; }
         remove { this._rateSent.Updated -= value; }
@@ -23,9 +28,15 @@ public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TM
     public long ReceiveCompressedBytesLeft => this._messages.Values.Sum(m => m.Header?.TransmitSize ?? 0);
     public long ReceivedBytesTotal => this._rateReceived.Total;
     public double ReceiveRate => this._rateReceived.Rate;
-    public event Action? ReceivedData;
-    public event Action<long, long>? ReceiveBytesLeftChanged;
-    public event Action<double>? ReceiveRateChanged
+
+    public event EventHandler<ChunkedChannel<TMessage, TMetadata>, EventArgs>? ReceivedData;
+    public class ReceiveBytesLeftChangedArgs : EventArgs
+    {
+        public required long UncompressedBytesLeft { get; init; }
+        public required long CompressedBytesLeft { get; init; }
+    }
+    public event EventHandler<ChunkedChannel<TMessage, TMetadata>, ReceiveBytesLeftChangedArgs>? ReceiveBytesLeftChanged;
+    public event EventHandler<ByteRateTracker, ByteRateTracker.UpdatedArgs>? ReceiveRateChanged
     {
         add { this._rateReceived.Updated += value; }
         remove { this._rateReceived.Updated -= value; }
@@ -82,8 +93,8 @@ public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TM
 
         this.sendPacket(header, metadata);
         foreach (var chunk in chunks) this._chunks.Enqueue(new(chunk, metadata));
-        this.SentData?.Invoke();
-        this.SendBytesLeftChanged?.Invoke(this.SendBytesLeft);
+        this.SentData?.Invoke(this, EventArgs.Empty);
+        this.SendBytesLeftChanged?.Invoke(this, new() { BytesLeft = this.SendBytesLeft });
     }
 
     protected abstract void sendPacket<T>(T package, TMetadata metadata);
@@ -95,8 +106,8 @@ public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TM
         (var chunk, var metadata) = item;
         this.sendPacket(chunk, metadata);
         this._rateSent.Transmitted(chunk.Data.Length);
-        this.SentData?.Invoke();
-        this.SendBytesLeftChanged?.Invoke(this.SendBytesLeft);
+        this.SentData?.Invoke(this, EventArgs.Empty);
+        this.SendBytesLeftChanged?.Invoke(this, new() { BytesLeft = this.SendBytesLeft });
         return true;
     }
 
@@ -132,8 +143,12 @@ public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TM
 
     private void processPartial(PartialMessage partialMsg)
     {
-        this.ReceivedData?.Invoke();
-        this.ReceiveBytesLeftChanged?.Invoke(this.ReceiveUncompressedBytesLeft, this.ReceiveCompressedBytesLeft);
+        this.ReceivedData?.Invoke(this, EventArgs.Empty);
+        this.ReceiveBytesLeftChanged?.Invoke(this, new()
+        {
+            UncompressedBytesLeft = this.ReceiveUncompressedBytesLeft,
+            CompressedBytesLeft = this.ReceiveCompressedBytesLeft
+        });
         if (!partialMsg.Complete) return;
         this._messages.Remove(partialMsg.Id);
         if (!ChunkedMessage.TryFromChunks(
@@ -152,13 +167,13 @@ public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TM
 
     protected abstract void onMessage(TMessage msg, IServerPlayer? fromPlayer);
 
-    private void onCheckElapsed(float dt)
+    private void onCheckElapsed(GameTimer sender, GameTimer.ElapsedArgs args)
     {
         using var _ = this._lock.EnterScope();
         var timedOut = new HashSet<Guid>();
         foreach (var (id, prog) in this._messages)
         {
-            prog.MillisSinceActivity += this._timer.Interval + dt;
+            prog.MillisSinceActivity += this._timer.Interval + args.DeltaTime;
             if (prog.MillisSinceActivity >= TimeoutMs) timedOut.Add(id);
         }
 

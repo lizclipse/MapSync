@@ -9,7 +9,7 @@ public class MapSyncServerModSystem : ModSystem
 
     private readonly CompositeDisposable _disposables = [];
     private ICoreServerAPI _api = null!;
-    private ConfigServer _config = new();
+    private ServerConfig _config = new();
     private ServerMessageHandler? _msgHandler;
     private ServerChunkedChannel<MapPiecesMessage>? _mapPiecesChannel;
     private ServerChunkedChannel<PieceSelectionMessage>? _pieceSelectionChannel;
@@ -19,7 +19,7 @@ public class MapSyncServerModSystem : ModSystem
     public override void StartServerSide(ICoreServerAPI api)
     {
         this._api = api;
-        if (api.TryLoadModConfig<ConfigServer>(Constants.ConfigServer, out var config, out var configError))
+        if (api.TryLoadModConfig<ServerConfig>(Constants.ConfigServer, out var config, out var configError))
             this._config = config;
         else if (configError is not null)
             this.Logger.Warning($"Failed to load config: {configError}");
@@ -54,8 +54,10 @@ public class MapSyncServerModSystem : ModSystem
         api.Server.AddServerThread(ServerMessageHandler.Name, this._msgHandler);
 
         channel.SetMessageHandler<RequestSelectionMessage>(this._msgHandler.OnRequestSelectionMessage);
-        this._mapPiecesChannel.Message += this._msgHandler.OnMapPiecesMessage;
-        this._pieceSelectionChannel.Message += this._msgHandler.OnPieceSelectionMessage;
+        this._mapPiecesChannel.Message
+            += (sender, args)=> this._msgHandler.OnMapPiecesMessage(args.SourcePlayer, args.Message);
+        this._pieceSelectionChannel.Message
+            += (sender, args) => this._msgHandler.OnPieceSelectionMessage(args.SourcePlayer, args.Message);
         api.Event.PlayerDisconnect += this._msgHandler.OnPlayerDisconnect;
         this._disposables.Add(() => api.Event.PlayerDisconnect -= this._msgHandler.OnPlayerDisconnect);
 
@@ -72,13 +74,13 @@ public class MapSyncServerModSystem : ModSystem
         this.Logger.Notification($"Started with map DB path {Path.GetRelativePath(api.DataBasePath, mapDbPath)}");
     }
 
-    private void onConfigChanged(string propertyName)
+    private void onConfigChanged(ServerConfig sender, ServerConfig.PropertyChangedArgs args)
     {
         this._api.StoreModConfig(this._config, Constants.ConfigServer);
 
-        switch (propertyName)
+        switch (args.PropertyName)
         {
-            case nameof(ConfigServer.WaypointSyncingEnabled):
+            case nameof(ServerConfig.WaypointSyncingEnabled):
                 if (this._config.WaypointSyncingEnabled) this.startWaypointSync();
                 else this.stopWaypointSync();
                 break;

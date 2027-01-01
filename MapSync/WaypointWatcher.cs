@@ -21,8 +21,8 @@ public class WaypointWatcher : IDisposable
         this._api.Event.PlayerReady += this._handler.OnPlayerJoined;
         this._disposables.Add(() => this._api.Event.PlayerReady -= this._handler.OnPlayerJoined);
 
-        WaypointMapLayerOnCmdWayPointModifyPatch.MethodCalled += this._handler.OnModified;
-        this._disposables.Add(() => WaypointMapLayerOnCmdWayPointModifyPatch.MethodCalled -= this._handler.OnModified);
+        WaypointMapLayerOnCmdWayPointModifyPatch.MethodCalled += this.onModified;
+        this._disposables.Add(() => WaypointMapLayerOnCmdWayPointModifyPatch.MethodCalled -= this.onModified);
 
         WaypointMapLayerResendWaypointsPatch.PreMethodCalled += this.onBeforeResend;
         this._disposables.Add(() => WaypointMapLayerResendWaypointsPatch.PreMethodCalled -= this.onBeforeResend);
@@ -33,21 +33,35 @@ public class WaypointWatcher : IDisposable
         if (WaypointMapLayerOnLoadedPatch.Called) this._handler.OnLoaded();
         else
         {
-            WaypointMapLayerOnLoadedPatch.MethodCalled += this._handler.OnLoaded;
-            this._disposables.Add(() => WaypointMapLayerOnLoadedPatch.MethodCalled -= this._handler.OnLoaded);
+            WaypointMapLayerOnLoadedPatch.MethodCalled += this.onLoaded;
+            this._disposables.Add(() => WaypointMapLayerOnLoadedPatch.MethodCalled -= this.onLoaded);
         }
 
         this._knownWps = layer.Waypoints.Select(w => w.Guid).ToHashSet();
     }
 
-    private void onBeforeResend(IServerPlayer player)
+    private void onModified(
+        WaypointMapLayer sender,
+        WaypointMapLayerOnCmdWayPointModifyPatch.MethodCalledArgs args
+    ) => this._handler.OnModified(args.Waypoint, args.SourcePlayer);
+
+    private void onLoaded(WaypointMapLayer sender, EventArgs args)
+        => this._handler.OnLoaded();
+
+    private void onBeforeResend(
+        WaypointMapLayer sender,
+        WaypointMapLayerResendWaypointsPatch.MethodCalledArgs args
+    )
     {
         // Make sure that all waypoints have a valid GUID.
         foreach (var wp in this._layer.Waypoints)
             wp.Guid ??= Guid.NewGuid().ToString();
     }
 
-    private void onResend(IServerPlayer player)
+    private void onResend(
+        WaypointMapLayer sender,
+        WaypointMapLayerResendWaypointsPatch.MethodCalledArgs args
+    )
     {
         var latestWps = this._layer.Waypoints
             .Select(w => KeyValuePair.Create(w.Guid, w))
@@ -64,9 +78,9 @@ public class WaypointWatcher : IDisposable
 
         this._knownWps = latestWps.Keys.ToHashSet();
 
-        foreach (var wp in addedWps) this._knownWps.AddRange(this._handler.OnAdded(wp, player));
+        foreach (var wp in addedWps) this._knownWps.AddRange(this._handler.OnAdded(wp, args.ToPlayer));
         foreach (var wpId in removedWps)
-            this._knownWps.RemoveWhere(this._handler.OnRemoved(wpId, player).ToHashSet().Contains);
+            this._knownWps.RemoveWhere(this._handler.OnRemoved(wpId, args.ToPlayer).ToHashSet().Contains);
     }
 
     public void Dispose() => this._disposables.Dispose();

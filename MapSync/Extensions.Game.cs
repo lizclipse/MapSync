@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace MapSync;
 
@@ -35,6 +36,16 @@ public static partial class Extensions
                 ?.MapLayers
                 .OfType<WaypointMapLayer>()
                 .FirstOrDefault();
+
+        public bool EnsureMainThread(
+            Action fallback,
+            [CallerArgumentExpression(nameof(fallback))] string name = "method"
+        )
+        {
+            if (!Thread.CurrentThread.IsBackground) return true;
+            api.Event.EnqueueMainThreadTask(fallback, name);
+            return false;
+        }
     }
 
     extension(TextCommandCallingArgs args)

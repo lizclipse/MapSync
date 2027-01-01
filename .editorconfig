@@ -89,8 +89,9 @@ dotnet_remove_unnecessary_suppression_exclusions = none
 
 # Diagnostics
 dotnet_diagnostic.IDE0005.severity = warning
-dotnet_diagnostic.CA1003.severity = warning
-dotnet_code_quality.CA1003.api_surface = private, internal, public
+# These currently dont support the <TSender, TEventArgs> variant
+# dotnet_diagnostic.CA1003.severity = warning
+# dotnet_code_quality.CA1003.api_surface = private, internal, public
 
 #### C# Coding Conventions ####
 [*.cs]

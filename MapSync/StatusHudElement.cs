@@ -91,6 +91,8 @@ public class StatusHudElement : HudElement
 
     public void OnActivity()
     {
+        if (!this.capi.EnsureMainThread(this.OnActivity)) return;
+
         this._lastActivityMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         this._debounceTimer.Start();
         this.updateHoverText();
@@ -120,6 +122,8 @@ public class StatusHudElement : HudElement
 
     private void updateHoverText()
     {
+        if (!this.capi.EnsureMainThread(this.updateHoverText)) return;
+
         var txtMain = this._lang.Get("status_hud_syncing_hover");
 
         var txtUp = this._lang.Get(
@@ -145,6 +149,8 @@ public class StatusHudElement : HudElement
 
     private void compose()
     {
+        if (!this.capi.EnsureMainThread(this.compose)) return;
+
         this.SingleComposer?.Dispose();
 
         var mapBounds = this._mapDialog.SingleComposer.Bounds;

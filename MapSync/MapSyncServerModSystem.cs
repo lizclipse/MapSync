@@ -29,7 +29,9 @@ public class MapSyncServerModSystem : ModSystem
         this._config.PropertyChanged += this.onConfigChanged;
 
         var channel = api.Network.GetChannel(Constants.Channel);
-        this._mapPiecesChannel = new(api, this.Logger, channel) { Compression = true };
+        // Map piece compression is mostly handled client-side at the per-piece level, so
+        // doing compression here would be more overhead than saving
+        this._mapPiecesChannel = new(api, this.Logger, channel);
         this._disposables.Add(this._mapPiecesChannel, () => this._mapPiecesChannel = null);
         this._pieceSelectionChannel = new(api, this.Logger, channel) { Compression = true };
         this._disposables.Add(this._pieceSelectionChannel, () => this._pieceSelectionChannel = null);

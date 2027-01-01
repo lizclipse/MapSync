@@ -105,7 +105,7 @@ public class ClientMapDb : IDisposable
         this._cmdGetPiece.Parameters[ParamPosition].Value = position;
         using var reader = this._cmdGetPiece.ExecuteReader();
         return reader.Read()
-            ? MD5.HashData(reader.GetFieldValue<byte[]>(ColumnData))
+            ? MD5.HashData(reader.GetFieldValue<byte[]>(ColumnData).Compress())
             : null;
     }
 

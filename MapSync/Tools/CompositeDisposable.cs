@@ -5,10 +5,16 @@ namespace MapSync.Tools;
 public static class Disposable
 {
     public static IDisposable Create(Action action) => new DisposableAction(action);
+    public static IDisposable Create(CancellationTokenSource cts) => new DisposableCancellationTokenSource(cts);
 
     private sealed class DisposableAction(Action action) : IDisposable
     {
         public void Dispose() => action();
+    }
+
+    private sealed class DisposableCancellationTokenSource(CancellationTokenSource cts) : IDisposable
+    {
+        public void Dispose() => cts.Cancel();
     }
 }
 
@@ -37,8 +43,19 @@ public class CompositeDisposable :
     public void Add(IDisposable item)
         => this.Add(item, []);
 
-    public void Add(Action cleanup)
-        => this.Add(Disposable.Create(cleanup));
+    public IDisposable Add(Action cleanup)
+    {
+        var d = Disposable.Create(cleanup);
+        this.Add(d);
+        return d;
+    }
+
+    public IDisposable Add(CancellationTokenSource cts)
+    {
+        var d = Disposable.Create(cts);
+        this.Add(d);
+        return d;
+    }
 
     public bool Remove(IDisposable item)
     {

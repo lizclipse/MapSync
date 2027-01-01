@@ -52,10 +52,7 @@ public class ServerMessageHandler : IAsyncServerSystem
 
     public void OnMapPiecesMessage(IServerPlayer fromPlayer, MapPiecesMessage mapPiecesMsg)
     {
-        foreach (var chunk in mapPiecesMsg.Pieces.Chunk(MaxPiecesPerWrite))
-        {
-            this._work.Enqueue(new UploadedPieces(fromPlayer, chunk.ToDictionary()));
-        }
+        this._work.Enqueue(new RawUploadedPieces(fromPlayer, mapPiecesMsg.Pieces));
     }
 
     public void OnRequestSelectionMessage(IServerPlayer fromPlayer, RequestSelectionMessage requestNewMsg)
@@ -102,32 +99,76 @@ public class ServerMessageHandler : IAsyncServerSystem
             return;
         }
 
-        switch (item)
+        try
         {
-            case UploadedPieces(var player, var pieces):
-                this.tickUploadedPieces(player, pieces);
-                break;
-            case RequestedSelection(var player, var updatedAfter):
-                this.tickRequestSelection(player, updatedAfter);
-                break;
-            case PieceSelection(var player, var positions):
-                this.tickPieceSelection(player, positions);
-                break;
-            case PieceRefreshSelection(var player, var refreshPositions):
-                this.tickPieceRefreshSelection(player, refreshPositions);
-                break;
-            case DeferredSend(var pieces, var playerUid):
-                this.tickDeferredSend(pieces, playerUid);
-                break;
+            switch (item)
+            {
+                case RawUploadedPieces(var player, var pieces):
+                    this.tickRawUploadedPieces(player, pieces);
+                    break;
+                case UploadedPieces(var player, var pieces):
+                    this.tickUploadedPieces(player, pieces);
+                    break;
+                case RequestedSelection(var player, var updatedAfter):
+                    this.tickRequestSelection(player, updatedAfter);
+                    break;
+                case PieceSelection(var player, var positions):
+                    this.tickPieceSelection(player, positions);
+                    break;
+                case PieceRefreshSelection(var player, var refreshPositions):
+                    this.tickPieceRefreshSelection(player, refreshPositions);
+                    break;
+                case DeferredSend(var pieces, var playerUid):
+                    this.tickDeferredSend(pieces, playerUid);
+                    break;
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private const int MapTileSize = GlobalConstants.ChunkSize * GlobalConstants.ChunkSize;
+    private void tickRawUploadedPieces(IServerPlayer player, CompressedMapPieces pieces)
+    {
+        var validPieces = new ConcurrentBag<KeyValuePair<ulong, byte[]>>();
+
+        using var cts = new CancellationTokenSource();
+        var dcts = this._disposables.Add(cts);
+        pieces.AsParallel()
+            .WithCancellation(cts.Token)
+            .Select(static KeyValuePair<ulong, byte[]>? (kv) =>
+            {
+                try
+                {
+                    // Empty byte-arrays are valid for deserialising but are problematic generally.
+                    if (kv.Value.Length == 0) return null;
+
+                    // Attempt to fully parse out the map piece to make sure it's valid.
+                    var piece = Extensions.DecompressDeserialize<MapPieceDB>(kv.Value);
+                    // This is derived from FastMap's check
+                    if (piece.Pixels?.Length == MapTileSize)
+                        return kv;
+                }
+                catch { }
+                return null;
+            })
+            .ForAll(kv => { if (kv is KeyValuePair<ulong, byte[]> p) validPieces.Add(p); });
+        this._disposables.Remove(dcts);
+
+        if (validPieces.Count < pieces.Count)
+            this._logger.Warning($"Dropped {pieces.Count - validPieces.Count} invalid map pieces from {player.PlayerName}");
+
+        foreach (var chunk in validPieces.Chunk(MaxPiecesPerWrite))
+        {
+            this._work.Enqueue(new UploadedPieces(player, chunk.ToDictionary()));
         }
     }
 
-    private void tickUploadedPieces(IServerPlayer player, MapPieces pieces)
+    private void tickUploadedPieces(IServerPlayer player, CompressedMapPieces pieces)
     {
         var updatedPos = this._mapDb.SetMapPieces(pieces, player.PlayerUID);
         this.stats(player.PlayerUID).ReceivedPieces += pieces.Count;
 
-        var changed = pieces.IntersectBy(updatedPos, kv => kv.Key.ToChunkIndex()).ToDictionary();
+        var changed = pieces.IntersectBy(updatedPos, kv => kv.Key).ToDictionary();
         if (changed.Count == 0) return;
 
         foreach (var target in this._api.Server.Players.Where(p =>
@@ -165,13 +206,13 @@ public class ServerMessageHandler : IAsyncServerSystem
         this.deferSend(pieces, player.PlayerUID);
     }
 
-    private void tickPieceRefreshSelection(IServerPlayer player, Dictionary<ulong, byte[]> refreshPositions)
+    private void tickPieceRefreshSelection(IServerPlayer player, Dictionary<ulong, Hash> refreshPositions)
     {
         var pieces = this._mapDb.GetMapPieces(refreshPositions);
         this.deferSend(pieces, player.PlayerUID);
     }
 
-    private void tickDeferredSend(MapPieces pieces, string playerUid)
+    private void tickDeferredSend(CompressedMapPieces pieces, string playerUid)
     {
         var player = this._api.Server.Players
             .FirstOrDefault(p => p.PlayerUID == playerUid && p.ConnectionState == EnumClientState.Playing);
@@ -181,7 +222,7 @@ public class ServerMessageHandler : IAsyncServerSystem
         this.stats(playerUid).SentPieces += pieces.Count;
     }
 
-    private void deferSend(MapPieces pieces, string playerUid)
+    private void deferSend(CompressedMapPieces pieces, string playerUid)
     {
         this._work.Enqueue(new DeferredSend(pieces, playerUid));
     }
@@ -204,11 +245,12 @@ public class ServerMessageHandler : IAsyncServerSystem
 
     private static readonly string LogPrefix = $"[{nameof(ServerMessageHandler)}]";
 
-    private record struct UploadedPieces(IServerPlayer Player, MapPieces Pieces);
+    private record struct RawUploadedPieces(IServerPlayer Player, CompressedMapPieces Pieces);
+    private record struct UploadedPieces(IServerPlayer Player, CompressedMapPieces Pieces);
     private record struct RequestedSelection(IServerPlayer Player, long? UpdatedAfter);
     private record struct PieceSelection(IServerPlayer Player, HashSet<ulong> Positions);
-    private record struct PieceRefreshSelection(IServerPlayer Player, Dictionary<ulong, byte[]> Positions);
-    private record struct DeferredSend(MapPieces Pieces, string PlayerUid);
+    private record struct PieceRefreshSelection(IServerPlayer Player, Dictionary<ulong, Hash> Positions);
+    private record struct DeferredSend(CompressedMapPieces Pieces, string PlayerUid);
 
     private class PlayerStatsTracker()
     {

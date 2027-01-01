@@ -1,5 +1,8 @@
+using System.IO.Compression;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+
+using ProtoBuf;
 
 namespace MapSync;
 
@@ -46,6 +49,49 @@ public static partial class Extensions
             api.Event.EnqueueMainThreadTask(fallback, name);
             return false;
         }
+    }
+
+    public static byte[] SerializeCompress<T>(T data)
+    {
+        using var compressedStream = new MemoryStream();
+        using (var deflateStream = new DeflateStream(compressedStream, CompressionMode.Compress))
+        {
+            Serializer.Serialize(deflateStream, data);
+        }
+        return compressedStream.ToArray();
+    }
+
+    public static T DecompressDeserialize<T>(byte[] data)
+    {
+        using var serializedStream = new MemoryStream();
+        using var compressedStream = new MemoryStream(data);
+        using (var deflateStream = new DeflateStream(compressedStream, CompressionMode.Decompress))
+        {
+            // Deserialising straight from the deflate stream seems to have some issues, so we
+            // need to shove a memory stream in the way
+            deflateStream.CopyTo(serializedStream);
+        }
+        return Serializer.Deserialize<T>(serializedStream);
+    }
+
+    extension(MapPieces pieces)
+    {
+        public CompressedMapPieces Compress() => pieces
+            .Select(kv => KeyValuePair.Create(
+                kv.Key.ToChunkIndex(),
+                SerializeCompress(kv.Value)
+            ))
+            .ToDictionary();
+    }
+
+    extension(CompressedMapPieces pieces)
+    {
+        public MapPieces Decompress() => pieces
+            .Select(kv => KeyValuePair.Create(
+                kv.Key.ToFastVec2i(),
+                DecompressDeserialize<MapPieceDB>(kv.Value)
+            ))
+            .ToDictionary();
     }
 
     extension(TextCommandCallingArgs args)

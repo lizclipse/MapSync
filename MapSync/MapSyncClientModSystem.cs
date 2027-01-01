@@ -33,7 +33,9 @@ public class MapSyncClientModSystem : ModSystem
         this._api = api;
         this._channel = api.Network.GetChannel(Constants.Channel);
 
-        this._mapPiecesChannel = new(api, this.Logger, this._channel) { Compression = true };
+        // Map piece compression is mostly handled client-side at the per-piece level, so
+        // doing compression here would be more overhead than saving
+        this._mapPiecesChannel = new(api, this.Logger, this._channel);
         this._mapPiecesChannel.Message += this.onMapPiecesMsg;
 
         this._mapPiecesChannel.SendBytesLeftChanged +=
@@ -92,7 +94,7 @@ public class MapSyncClientModSystem : ModSystem
     public void SendPieces(MapPieces pieces)
     {
         if (pieces.Count == 0) return;
-        this._mapPiecesChannel.Send(new() { Pieces = pieces });
+        this._mapPiecesChannel.Send(new() { Pieces = pieces.Compress() });
     }
 
     public void RequestSelection(long? updatedAfter = null)
@@ -204,7 +206,7 @@ public class MapSyncClientModSystem : ModSystem
 
     private void onMapPiecesMsg(MapPiecesChannel sender, MapPiecesChannel.MessageEventArgs args)
     {
-        var pieces = args.Message.Pieces;
+        var pieces = args.Message.Pieces.Decompress();
         if (pieces.Count == 0) return;
         if (this._mapDb is null)
         {

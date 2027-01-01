@@ -129,46 +129,38 @@ public class ServerMapDb(ILogger logger) : SQLiteDBConnection(logger)
         return pos;
     }
 
-    public MapPieceDB? GetMapPiece(FastVec2i position, byte[]? hash = null)
-        => this.GetMapPiece(position.ToChunkIndex(), hash);
-
-    public MapPieceDB? GetMapPiece(ulong position, byte[]? hash = null)
+    public byte[]? GetMapPiece(ulong position, Hash? hash = null)
     {
         this._cmdGetPiece.Parameters[ParamPosition].Value = position;
         this._cmdGetPiece.Parameters[ParamHash].Value = hash ?? (object)DBNull.Value;
 
         using var reader = this._cmdGetPiece.ExecuteReader();
         return reader.Read()
-            ? SerializerUtil.Deserialize<MapPieceDB>(
-                reader.GetFieldValue<byte[]>(ColumnData).Decompress()
-            )
+            ? reader.GetFieldValue<byte[]>(ColumnData)
             : null;
     }
 
-    public MapPieces GetMapPieces(IEnumerable<FastVec2i> positions)
-        => this.GetMapPieces(positions.Select(p => p.ToChunkIndex()));
+    public CompressedMapPieces GetMapPieces(IEnumerable<ulong> positions)
+        => this.getMapPieces(positions.Select(pos => KeyValuePair.Create<ulong, Hash?>(pos, null)));
 
-    public MapPieces GetMapPieces(IEnumerable<ulong> positions)
-        => this.getMapPieces(positions.Select(pos => KeyValuePair.Create<ulong, byte[]?>(pos, null)));
+    public CompressedMapPieces GetMapPieces(IEnumerable<KeyValuePair<ulong, Hash>> refreshPositions)
+        => this.getMapPieces(refreshPositions.Cast<KeyValuePair<ulong, Hash?>>());
 
-    public MapPieces GetMapPieces(IEnumerable<KeyValuePair<ulong, byte[]>> refreshPositions)
-        => this.getMapPieces(refreshPositions.Cast<KeyValuePair<ulong, byte[]?>>());
-
-    private MapPieces getMapPieces(IEnumerable<KeyValuePair<ulong, byte[]?>> positions)
+    private CompressedMapPieces getMapPieces(IEnumerable<KeyValuePair<ulong, Hash?>> positions)
     {
-        var pieces = new MapPieces();
+        var pieces = new CompressedMapPieces();
         if (positions is ICollection<ulong> poss) pieces.EnsureCapacity(poss.Count);
 
         foreach (var (pos, hash) in positions)
         {
             var piece = this.GetMapPiece(pos, hash);
-            if (piece is not null) pieces.Add(pos.ToFastVec2i(), piece);
+            if (piece is not null) pieces.Add(pos, piece);
         }
 
         return pieces;
     }
 
-    public HashSet<ulong> SetMapPieces(MapPieces mapPieces, string sourcePlayerUid)
+    public HashSet<ulong> SetMapPieces(CompressedMapPieces mapPieces, string sourcePlayerUid)
     {
 
         using var trans = this.sqliteConn.BeginTransaction();
@@ -177,15 +169,13 @@ public class ServerMapDb(ILogger logger) : SQLiteDBConnection(logger)
         var updated = new HashSet<ulong>();
         foreach (var (pos, piece) in mapPieces)
         {
-            var idx = pos.ToChunkIndex();
-            var data = SerializerUtil.Serialize(piece);
-            this._cmdUpsert.Parameters[ParamPosition].Value = idx;
-            this._cmdUpsert.Parameters[ParamData].Value = data.Compress();
-            this._cmdUpsert.Parameters[ParamHash].Value = MD5.HashData(data);
+            this._cmdUpsert.Parameters[ParamPosition].Value = pos;
+            this._cmdUpsert.Parameters[ParamData].Value = piece;
+            this._cmdUpsert.Parameters[ParamHash].Value = MD5.HashData(piece);
             this._cmdUpsert.Parameters[ParamSourcePlayerUid].Value = sourcePlayerUid;
             this._cmdUpsert.Parameters[ParamLastUpdated].Value = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
-            if (this._cmdUpsert.ExecuteNonQuery() > 0) updated.Add(idx);
+            if (this._cmdUpsert.ExecuteNonQuery() > 0) updated.Add(pos);
         }
 
         trans.Commit();

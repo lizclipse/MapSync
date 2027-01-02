@@ -12,8 +12,6 @@ internal static class WaypointMapLayerOnCmdWayPointModifyPatch
     }
     internal static event EventHandler<WaypointMapLayer, MethodCalledEventArgs>? MethodCalled;
 
-    private static bool? s_calledState = null;
-
     internal static void Prefix()
     {
         s_calledState = false;
@@ -43,4 +41,6 @@ internal static class WaypointMapLayerOnCmdWayPointModifyPatch
             SourcePlayer = player,
         });
     }
+
+    private static bool? s_calledState = null;
 }

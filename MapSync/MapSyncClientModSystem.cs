@@ -1,5 +1,3 @@
-using HarmonyLib;
-
 using MapPiecesChannel = MapSync.Tools.ClientChunkedChannel<MapSync.Data.MapPiecesMessage>;
 using PieceSelectionChannel = MapSync.Tools.ClientChunkedChannel<MapSync.Data.PieceSelectionMessage>;
 
@@ -191,16 +189,18 @@ public class MapSyncClientModSystem : ModSystem
         if (sender != this._mapDb.Underlying) return;
 
         // Throw onto background thread to avoid interfering with the game window.
-        Task.Run(() => this.processSavedPieces(args.Pieces));
+        Task.Run(() => this.processSavedPieces(args.Pieces, args.Updated));
     }
 
-    private void processSavedPieces(MapPieces pieces)
+    private void processSavedPieces(MapPieces pieces, HashSet<ulong>? updated)
     {
-        var seenCoords = pieces.Keys
-            .Where((key) => this._receivedPieces!.Remove(key))
-            .ToHashSet();
+        var unchangedCoords = pieces.Keys
+            .Where((key) =>
+                this._receivedPieces!.Remove(key)
+                || (updated is not null && !updated.Contains(key.ToChunkIndex()))
+            );
         var unseenPieces = pieces
-            .ExceptBy(seenCoords, (kv) => kv.Key)
+            .ExceptBy(unchangedCoords, (kv) => kv.Key)
             .ToDictionary();
         if (unseenPieces.Count == 0)
         {

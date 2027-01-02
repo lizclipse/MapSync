@@ -10,17 +10,6 @@ namespace MapSync.Patches;
 [HarmonyPatch(typeof(ChunkMapLayer), nameof(ChunkMapLayer.OnOffThreadTick))]
 internal static class ChunkMapLayerOnOffThreadTickPatch
 {
-    private static readonly FieldInfo? ToSaveListField = typeof(ChunkMapLayer).GetField(
-        "toSaveList",
-        BindingFlags.NonPublic | BindingFlags.Instance
-    );
-    private static readonly FieldInfo? MapdbField = typeof(ChunkMapLayer).GetField(
-        "mapdb",
-        BindingFlags.NonPublic | BindingFlags.Instance
-    );
-
-    private static readonly ConditionalWeakTable<ChunkMapLayer, Container<float>> DiskSaveAccums = [];
-
     internal static void Postfix(ChunkMapLayer __instance, float dt)
     {
         var diskSaveAccum = DiskSaveAccums.GetOrAdd(__instance, new Container<float>());
@@ -36,6 +25,17 @@ internal static class ChunkMapLayerOnOffThreadTickPatch
         mapDb.SetMapPieces(toSave);
         toSave.Clear();
     }
+
+    private static readonly FieldInfo? ToSaveListField = typeof(ChunkMapLayer).GetField(
+        "toSaveList",
+        BindingFlags.NonPublic | BindingFlags.Instance
+    );
+    private static readonly FieldInfo? MapdbField = typeof(ChunkMapLayer).GetField(
+        "mapdb",
+        BindingFlags.NonPublic | BindingFlags.Instance
+    );
+
+    private static readonly ConditionalWeakTable<ChunkMapLayer, Container<float>> DiskSaveAccums = [];
 
     private sealed record class Container<T> where T : struct
     {

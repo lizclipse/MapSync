@@ -56,17 +56,17 @@ public class ServerMessageHandler : IAsyncServerSystem
         var uploadedPiecesChannel = Channel.CreateUnbounded<UploadedPieces>();
         this._uploadedPiecesChannel = uploadedPiecesChannel.Writer;
         this._disposables.Add(() => this._uploadedPiecesChannel.Complete());
-        _ = this.processUploadedPiecesLoop(uploadedPiecesChannel.Reader);
+        Task.Run(() => this.processUploadedPiecesLoop(uploadedPiecesChannel.Reader));
 
         var requestedSelectionChannel = Channel.CreateUnbounded<RequestedSelection>();
         this._requestedSelectionChannel = requestedSelectionChannel.Writer;
         this._disposables.Add(() => this._requestedSelectionChannel.Complete());
-        _ = this.processRequestSelectionLoop(requestedSelectionChannel.Reader);
+        Task.Run(() => this.processRequestSelectionLoop(requestedSelectionChannel.Reader));
 
         var selectedPiecesChannel = Channel.CreateUnbounded<PieceSelection>();
         this._selectedPiecesChannel = selectedPiecesChannel.Writer;
         this._disposables.Add(() => this._selectedPiecesChannel.Complete());
-        _ = this.processPieceSelectionLoop(selectedPiecesChannel.Reader);
+        Task.Run(() => this.processPieceSelectionLoop(selectedPiecesChannel.Reader));
 
         this._disposables.Add(this._cts);
 

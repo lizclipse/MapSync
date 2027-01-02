@@ -25,7 +25,9 @@ public abstract class ChunkedChannel<TMessage, TMetadata> : IDisposable where TM
     }
 
     public long ReceiveUncompressedBytesLeft => this._messages.Values.Sum(m => m.Header?.RawSize ?? 0);
-    public long ReceiveCompressedBytesLeft => this._messages.Values.Sum(m => m.Header?.TransmitSize ?? 0);
+    public long ReceiveCompressedBytesLeft
+        => this._messages.Values.Sum(m => m.Header?.TransmitSize ?? 0)
+        - this._messages.Values.SelectMany(m => m.Chunks).Sum(c => c.Data.Length);
     public long ReceivedBytesTotal => this._rateReceived.Total;
     public double ReceiveRate => this._rateReceived.Rate;
 

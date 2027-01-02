@@ -12,7 +12,6 @@ public class StatusHudElement : HudElement
     {
         get; set
         {
-            if (value.IsEqualTo(field)) return;
             field = value;
             this.updateHoverText();
         }
@@ -21,7 +20,6 @@ public class StatusHudElement : HudElement
     {
         get; set
         {
-            if (value.IsEqualTo(field)) return;
             field = value;
             this.OnActivity();
         }
@@ -30,7 +28,6 @@ public class StatusHudElement : HudElement
     {
         get; set
         {
-            if (value.IsEqualTo(field)) return;
             field = value;
             this.updateHoverText();
         }
@@ -39,7 +36,6 @@ public class StatusHudElement : HudElement
     {
         get; set
         {
-            if (value.IsEqualTo(field)) return;
             field = value;
             this.OnActivity();
         }
@@ -48,7 +44,6 @@ public class StatusHudElement : HudElement
     {
         get; set
         {
-            if (value.IsEqualTo(field)) return;
             field = value;
             this.OnActivity();
         }

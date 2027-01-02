@@ -19,6 +19,8 @@ internal static class MapDbSetMapPiecesPatch
     }
     internal static event EventHandler<MapDB, MethodCalledEventArgs>? MethodCalled;
 
+    internal static readonly HashSet<MapDB> ReplacementWhitelist = [];
+
     // This replaces the method entirely so the pieces that have actually changed can be tracked.
     // This sort of thing I think is usually better done with a transpiler patch but that would
     // require spending hours learning CIL and shit and I'm not doing that.
@@ -26,6 +28,8 @@ internal static class MapDbSetMapPiecesPatch
     internal static bool Prefix(MapDB __instance, MapPieces pieces, out State __state)
     {
         __state = new();
+        if (!ReplacementWhitelist.Contains(__instance)) return false;
+
         if (SqliteConnField?.GetValue(__instance) is not SqliteConnection sqliteConn) return false;
         var setMapPieceCmd = getSetCmd(__instance, sqliteConn);
 

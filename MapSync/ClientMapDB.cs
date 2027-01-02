@@ -29,6 +29,8 @@ public class ClientMapDb : IDisposable
     public ClientMapDb(MapDB mapDb)
     {
         this.Underlying = mapDb;
+        MapDbSetMapPiecesPatch.ReplacementWhitelist.Add(mapDb);
+        this._disposables.Add(() => MapDbSetMapPiecesPatch.ReplacementWhitelist.Remove(mapDb));
 
         var connField = typeof(MapDB).GetField(
             MapConnFieldName,

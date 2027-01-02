@@ -140,4 +140,19 @@ public static partial class Extensions
             return decompressed;
         }
     }
+
+    // Derived from https://github.com/dotnet/runtime/issues/103509
+    extension(SemaphoreSlim semaphore)
+    {
+        public Task<SemaphoreSlimScope> EnterScopeAsync()
+            => semaphore.WaitAsync().ContinueWith((_) => new SemaphoreSlimScope(semaphore));
+    }
+
+    public readonly struct SemaphoreSlimScope(SemaphoreSlim semaphore) : IDisposable
+    {
+        public void Dispose()
+        {
+            semaphore.Release();
+        }
+    }
 }

@@ -9,6 +9,7 @@ public class ServerMapDb(ILogger logger) : SQLiteDBConnection(logger)
     public override string DBTypeCode => "server worldmap database";
 
     private readonly CompositeDisposable _disposables = [];
+    private readonly SemaphoreSlim _lock = new(1, 1);
     private SqliteCommand _cmdListPositions = null!;
     private SqliteCommand _cmdListPositionsSince = null!;
     private SqliteCommand _cmdGetPiece = null!;
@@ -108,7 +109,7 @@ public class ServerMapDb(ILogger logger) : SQLiteDBConnection(logger)
         c.ExecuteNonQuery();
     }
 
-    public HashSet<ulong> ListMapPiecePositions(long? updatedAfter = null)
+    public async Task<HashSet<ulong>> ListMapPiecePositionsAsync(long? updatedAfter = null)
     {
         var pos = new HashSet<ulong>();
 
@@ -120,7 +121,7 @@ public class ServerMapDb(ILogger logger) : SQLiteDBConnection(logger)
         }
         else cmd = this._cmdListPositions;
 
-        using var reader = cmd.ExecuteReader();
+        using var reader = await cmd.ExecuteReaderAsync();
         while (reader.Read())
         {
             pos.Add(reader.GetFieldValue<ulong>(ColumnPosition));
@@ -129,40 +130,56 @@ public class ServerMapDb(ILogger logger) : SQLiteDBConnection(logger)
         return pos;
     }
 
-    public byte[]? GetMapPiece(ulong position, Hash? hash = null)
+    public async Task<byte[]?> GetMapPieceAsync(ulong position, Hash? hash = null)
     {
-        this._cmdGetPiece.Parameters[ParamPosition].Value = position;
-        this._cmdGetPiece.Parameters[ParamHash].Value = hash ?? (object)DBNull.Value;
-
-        using var reader = this._cmdGetPiece.ExecuteReader();
-        return reader.Read()
-            ? reader.GetFieldValue<byte[]>(ColumnData)
-            : null;
+        using var _ = await this._lock.EnterScopeAsync();
+        return await this.getMapPieceAsync(position, hash);
     }
 
-    public CompressedMapPieces GetMapPieces(IEnumerable<ulong> positions)
-        => this.getMapPieces(positions.Select(pos => KeyValuePair.Create<ulong, Hash?>(pos, null)));
+    public Task<CompressedMapPieces> GetMapPiecesAsync(IEnumerable<ulong> positions)
+        => this.GetMapPiecesAsync(positions, []);
 
-    public CompressedMapPieces GetMapPieces(IEnumerable<KeyValuePair<ulong, Hash>> refreshPositions)
-        => this.getMapPieces(refreshPositions.Cast<KeyValuePair<ulong, Hash?>>());
+    public Task<CompressedMapPieces> GetMapPiecesAsync(IEnumerable<KeyValuePair<ulong, Hash>> refreshPositions)
+        => this.GetMapPiecesAsync([], refreshPositions);
 
-    private CompressedMapPieces getMapPieces(IEnumerable<KeyValuePair<ulong, Hash?>> positions)
+    public Task<CompressedMapPieces> GetMapPiecesAsync(
+        IEnumerable<ulong> positions,
+        IEnumerable<KeyValuePair<ulong, Hash>> refreshPositions
+    ) => this.getMapPiecesAsync(
+        positions
+            .Select(pos => KeyValuePair.Create<ulong, Hash?>(pos, null))
+            .Concat(refreshPositions.Cast<KeyValuePair<ulong, Hash?>>())
+        );
+
+    private async Task<CompressedMapPieces> getMapPiecesAsync(IEnumerable<KeyValuePair<ulong, Hash?>> positions)
     {
+        using var _ = await this._lock.EnterScopeAsync();
         var pieces = new CompressedMapPieces();
         if (positions is ICollection<ulong> poss) pieces.EnsureCapacity(poss.Count);
 
         foreach (var (pos, hash) in positions)
         {
-            var piece = this.GetMapPiece(pos, hash);
+            var piece = await this.getMapPieceAsync(pos, hash);
             if (piece is not null) pieces.Add(pos, piece);
         }
 
         return pieces;
     }
 
-    public HashSet<ulong> SetMapPieces(CompressedMapPieces mapPieces, string sourcePlayerUid)
+    private async Task<byte[]?> getMapPieceAsync(ulong position, Hash? hash = null)
     {
+        this._cmdGetPiece.Parameters[ParamPosition].Value = position;
+        this._cmdGetPiece.Parameters[ParamHash].Value = hash ?? (object)DBNull.Value;
 
+        using var reader = await this._cmdGetPiece.ExecuteReaderAsync();
+        return reader.Read()
+            ? reader.GetFieldValue<byte[]>(ColumnData)
+            : null;
+    }
+
+    public async Task<HashSet<ulong>> SetMapPiecesAsync(CompressedMapPieces mapPieces, string sourcePlayerUid)
+    {
+        using var _ = await this._lock.EnterScopeAsync();
         using var trans = this.sqliteConn.BeginTransaction();
         this._cmdUpsert.Transaction = trans;
 
@@ -175,7 +192,8 @@ public class ServerMapDb(ILogger logger) : SQLiteDBConnection(logger)
             this._cmdUpsert.Parameters[ParamSourcePlayerUid].Value = sourcePlayerUid;
             this._cmdUpsert.Parameters[ParamLastUpdated].Value = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
-            if (this._cmdUpsert.ExecuteNonQuery() > 0) updated.Add(pos);
+            var changes = await this._cmdUpsert.ExecuteNonQueryAsync();
+            if (changes > 0) updated.Add(pos);
         }
 
         trans.Commit();

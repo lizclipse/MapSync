@@ -3,7 +3,7 @@
   "status_hud_send_rate": "Up     =&gt; {0}/s",
   "status_hud_send_rate_with_total": "Up     =&gt; {0}/s ({1})",
   "status_hud_receive_rate": "Down =&gt; {0}/s",
-  "status_hud_receive_rate_with_total": "Down =&gt; {0}/s ({1} - {2:N2})",
+  "status_hud_receive_rate_with_total": "Down =&gt; {0}/s ({1})",
 
   "cmd__desc": "Manage the server-side config for Map Sync",
 

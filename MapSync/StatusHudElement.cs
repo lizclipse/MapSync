@@ -135,11 +135,7 @@ public class StatusHudElement : HudElement
         var txtDown = this._lang.Get(
             $"status_hud_receive_rate{(this.ReceiveCompressedBytesLeft >= ShowBytesLeftMin ? "_with_total" : "")}",
             this.ReceiveRate.ToSizeFormat(),
-            this.ReceiveCompressedBytesLeft.ToSizeFormat(),
-            Extensions.DateSavingRate(
-                compressed: this.ReceiveCompressedBytesLeft,
-                uncompressed: this.ReceiveUncompressedBytesLeft
-            )
+            this.ReceiveCompressedBytesLeft.ToSizeFormat()
         );
 
         this.SingleComposer

@@ -67,7 +67,7 @@ public static partial class Extensions
         return Serializer.Deserialize<T>(inflateStream);
     }
 
-    extension(MapPieces pieces)
+    extension(IEnumerable<KeyValuePair<FastVec2i, MapPieceDB>> pieces)
     {
         public CompressedMapPieces Compress() => pieces
             .Select(kv => KeyValuePair.Create(
@@ -77,7 +77,7 @@ public static partial class Extensions
             .ToDictionary();
     }
 
-    extension(CompressedMapPieces pieces)
+    extension(IEnumerable<KeyValuePair<ulong, byte[]>> pieces)
     {
         public MapPieces Decompress() => pieces
             .Select(kv => KeyValuePair.Create(

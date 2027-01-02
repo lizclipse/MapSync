@@ -92,9 +92,12 @@ public class MapSyncClientModSystem : ModSystem
     }
 
     public void SendPieces(MapPieces pieces)
+        => this.SendPieces(pieces.Compress());
+
+    public void SendPieces(CompressedMapPieces pieces)
     {
         if (pieces.Count == 0) return;
-        this._mapPiecesChannel.Send(new() { Pieces = pieces.Compress() });
+        this._mapPiecesChannel.Send(new() { Pieces = pieces });
     }
 
     public void RequestSelection(long? updatedAfter = null)
@@ -214,7 +217,7 @@ public class MapSyncClientModSystem : ModSystem
 
     private void onMapPiecesMsg(MapPiecesChannel sender, MapPiecesChannel.MessageEventArgs args)
     {
-        var pieces = args.Message.Pieces.Decompress();
+        var pieces = args.Message.Pieces;
         if (pieces.Count == 0) return;
         if (this._mapDb is null)
         {
@@ -224,16 +227,20 @@ public class MapSyncClientModSystem : ModSystem
 
         // We listen to when new pieces are saved so we can forward them to the server automatically,
         // however we dont want that to happen here since these pieces came from there.
-        this._receivedPieces!.AddAll(pieces.Keys);
+        this._receivedPieces!.AddAll(pieces.Keys.Select(k => k.ToFastVec2i()));
 
         // Attempt to push thru Fast Map first if it's installed
-        if (
-            (this._intgFastMap?.ImportMapPieces(pieces)
-                ?? Integrations.FastMapMapPieceImportResult.NotHandled)
-            == Integrations.FastMapMapPieceImportResult.NotHandled
-        )
+        if (this._intgFastMap is not null)
         {
-            this._mapDb.Underlying.SetMapPieces(pieces);
+            // Do this in chunks in order to not overwhelm fast map and memory usage
+            foreach (var chunk in pieces.Chunk(300))
+            {
+                this._intgFastMap.ImportMapPieces(chunk.Decompress());
+            }
+        }
+        else
+        {
+            this._mapDb.SetCompressedMapPieces(pieces);
         }
     }
 
@@ -286,7 +293,11 @@ public class MapSyncClientModSystem : ModSystem
             var mapPieces = newLocalPieces
                 .Select(p => p.ToFastVec2i())
                 .Select(p => KeyValuePair.Create(p, this._mapDb.Underlying.GetMapPiece(p)))
-                .Where(p => p.Value is not null)
+                .Where(kv => kv.Value is not null)
+                // Since enumerators are lazy this chain will only collect items right at the end,
+                // compressing here lets the GC collect the full-sized pieces before they build
+                // up too much.
+                .Select(kv => KeyValuePair.Create(kv.Key.ToChunkIndex(), Extensions.SerializeCompress(kv.Value)))
                 .ToDictionary();
             if (mapPieces.Count > 0)
             {

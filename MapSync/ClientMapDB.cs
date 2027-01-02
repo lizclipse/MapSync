@@ -13,6 +13,7 @@ public class ClientMapDb : IDisposable
     private readonly SqliteConnection _conn;
     private readonly SqliteCommand _cmdListPositions;
     private readonly SqliteCommand _cmdGetPiece;
+    private readonly SqliteCommand _cmdSetPiece;
 
     public static bool TryGetMapDb(ICoreAPI api, [NotNullWhen(true)] out MapDB? mapDb)
     {
@@ -64,6 +65,24 @@ public class ClientMapDb : IDisposable
         };
         this._cmdGetPiece.Prepare();
         this._disposables.Add(this._cmdGetPiece);
+
+        this._cmdSetPiece = new()
+        {
+            Connection = this._conn,
+            CommandTimeout = this._conn.DefaultTimeout,
+            CommandText = $"""
+                INSERT OR REPLACE INTO mappiece
+                    ({ColumnPosition}, {ColumnData})
+                VALUES
+                    ({ParamPosition}, {ParamData})
+            """,
+            Parameters = {
+                { ParamPosition, SqliteType.Integer, 8 },
+                { ParamData, SqliteType.Blob }
+            }
+        };
+        this._cmdSetPiece.Prepare();
+        this._disposables.Add(this._cmdSetPiece);
     }
 
     public HashSet<ulong> ListMapPiecePositions()
@@ -111,6 +130,26 @@ public class ClientMapDb : IDisposable
             : null;
     }
 
+    public void SetCompressedMapPieces(CompressedMapPieces pieces)
+    {
+        using var _ = MapDbThreadLockPatch.ThreadLock.EnterScope();
+
+        // In order to avoid building too much memory pressure this op is done in batches
+        foreach (var chunk in pieces.Chunk(500))
+        {
+            using SqliteTransaction trans = this._conn.BeginTransaction();
+            this._cmdSetPiece.Transaction = trans;
+            foreach (var (idx, data) in chunk)
+            {
+                this._cmdSetPiece.Parameters["@pos"].Value = idx;
+                this._cmdSetPiece.Parameters["@data"].Value = data.Decompress();
+                this._cmdSetPiece.ExecuteNonQuery();
+            }
+
+            trans.Commit();
+        }
+    }
+
     public void Dispose() => this._disposables.Dispose();
 
     private static readonly string MapDBFieldName = "mapdb";
@@ -122,5 +161,5 @@ public class ClientMapDb : IDisposable
     private static readonly string ParamPosition = "@pos";
 
     private static readonly string ColumnData = "data";
-    // private static readonly string ParamData = "@data";
+    private static readonly string ParamData = "@data";
 }

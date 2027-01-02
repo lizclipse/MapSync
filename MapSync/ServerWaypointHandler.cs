@@ -264,8 +264,7 @@ public class ServerWaypointHandler(
         string name = "waypoints-backup.json"
     )
     {
-        var dataPath = this._api.GetOrCreateModDataPath();
-        var wpBackupPath = dataPath.AppendPath(name);
+        var wpBackupPath = this._api.GetOrCreateModDataPath().AppendPath(name);
         if (Path.Exists(wpBackupPath))
         {
             finalPath = null;
@@ -276,7 +275,7 @@ public class ServerWaypointHandler(
         try
         {
             File.WriteAllText(wpBackupPath, JsonUtil.ToPrettyString(this._layer.Waypoints));
-            this._logger.Notification($"Wrote waypoints to backup path {Path.GetRelativePath(dataPath, wpBackupPath)}");
+            this._logger.Notification($"Wrote waypoints to backup path {Path.GetRelativePath(this._api.DataBasePath, wpBackupPath)}");
             finalPath = wpBackupPath;
             error = null;
             return true;

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Threading.Channels;
 
 using MapPiecesChannel = MapSync.Tools.ServerChunkedChannel<MapSync.Data.MapPiecesMessage>;
@@ -134,13 +135,14 @@ public class ServerMessageHandler : IAsyncServerSystem
     private async Task processUploadedPiecesAsync(IServerPlayer player, CompressedMapPieces pieces)
     {
         this._logger.VerboseDebug($"Processing {pieces.Count:N0} piece(s) from {player.PlayerName}");
-        var start = DateTimeOffset.Now;
+        var watch = Stopwatch.StartNew();
         var validPieces = new ConcurrentBag<KeyValuePair<ulong, byte[]>>();
         var emptyPieces = new ConcurrentBag<ulong>();
         var pixelsMissingPieces = new ConcurrentBag<ulong>();
         var malformedPieces = new ConcurrentBag<ulong>();
         var corruptedPieces = new ConcurrentBag<ulong>();
 
+        var watchValidate = Stopwatch.StartNew();
         await Parallel.ForEachAsync(pieces, this._cts.Token, async (kv, ctoken) =>
         {
             try
@@ -170,6 +172,7 @@ public class ServerMessageHandler : IAsyncServerSystem
             }
             catch { corruptedPieces.Add(kv.Key); }
         });
+        watchValidate.Stop();
 
         if (validPieces.Count < pieces.Count)
         {
@@ -185,7 +188,9 @@ public class ServerMessageHandler : IAsyncServerSystem
 
         if (validPieces.IsEmpty) return;
 
+        var watchWrite = Stopwatch.StartNew();
         var updatedPos = await this._mapDb.SetMapPiecesAsync(validPieces.ToDictionary(), player.PlayerUID);
+        watchWrite.Stop();
         this.stats(player.PlayerUID).ReceivedPieces += pieces.Count;
 
         var changed = pieces.IntersectBy(updatedPos, kv => kv.Key).ToDictionary();
@@ -198,9 +203,10 @@ public class ServerMessageHandler : IAsyncServerSystem
             this.deferSend(changed, target.PlayerUID);
         }
 
-        var end = DateTimeOffset.Now;
-        var time = end - start;
-        this._logger.Debug($"Processed {pieces.Count:N0} piece(s) from {player.PlayerName} in {time.TotalMilliseconds:N2}ms");
+        watch.Stop();
+        this._logger.Debug(
+            $"Processed {pieces.Count:N0} piece(s) from {player.PlayerName} in {watch.Elapsed.TotalMilliseconds}ms (validate: {watchValidate.Elapsed.TotalMilliseconds}ms, write: {watchWrite.Elapsed.TotalMilliseconds}ms)"
+        );
     }
 
     private async Task processRequestSelectionLoop(ChannelReader<RequestedSelection> reader)
@@ -217,6 +223,7 @@ public class ServerMessageHandler : IAsyncServerSystem
 
     private async Task processRequestSelectionAsync(IServerPlayer player, long? updatedAfter)
     {
+        var watch = Stopwatch.StartNew();
         var positions = await this._mapDb.ListMapPiecePositionsAsync(updatedAfter);
         if (positions.Count == 0 && updatedAfter is not null)
         {
@@ -231,8 +238,9 @@ public class ServerMessageHandler : IAsyncServerSystem
             Positions = positions,
             Complete = updatedAfter is null
         }, player);
-        this._logger.VerboseDebug(
-            $"{LogPrefix} Sending {player.PlayerName} a selection of {positions.Count:N0} positions"
+        watch.Stop();
+        this._logger.Debug(
+            $"{LogPrefix} Sending {player.PlayerName} a selection of {positions.Count:N0} positions (collected in {watch.Elapsed.TotalMilliseconds}ms)"
         );
     }
 
@@ -258,7 +266,10 @@ public class ServerMessageHandler : IAsyncServerSystem
             (positions is null || positions.Count == 0)
             && (refreshPositions is null || refreshPositions.Count == 0)
         ) return;
+        var watch = Stopwatch.StartNew();
         var pieces = await this._mapDb.GetMapPiecesAsync(positions ?? [], refreshPositions ?? []);
+        watch.Stop();
+        this._logger.Debug($"{LogPrefix} Read {pieces.Count:N0} piece(s) for {player.PlayerName} in {watch.Elapsed.TotalMilliseconds}ms");
         this.deferSend(pieces, player.PlayerUID);
     }
 
